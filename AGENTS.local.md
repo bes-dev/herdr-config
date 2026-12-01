@@ -30,7 +30,7 @@ The window is a messenger for agents. The shown layout is `session-sidebar`.
 - Quick reply is the shipped `terminal.peek` (chat menu: Peek).
 - Keys: `cmd-k` search, `cmd-shift-a` the chat waiting longest, `cmd-1..9` agents in
   sidebar order, `cmd-e` the Files/Changes panel.
-- No remote machines and no worktrees are used; the sidebar has no code for them.
+- Agents on other machines are read through copies of their logs (see Agents on other machines).
 
 ## New chats, worktrees, the narrow sidebar
 
@@ -231,6 +231,38 @@ A message's files are cards under it in a group; a click opens the viewer.
 - Tests of what needs neither Herdr nor a window are in `tests/mods.test.mjs`
   (`node --test tests/mods.test.mjs`): tags, quotes, attached paths, a question read
   off a screen, a file's kind. A module is loaded with its Herdr imports cut out.
+
+## Agents on other machines
+
+A space on another machine (`spaces()[i].machine`) is a project like any other; its
+agents' addresses name the machine ("vps/t7"). `hc` reaches them as it reaches local
+ones, so status, sending, questions and the terminal need nothing. What is read from a
+file does:
+
+- `session-sidebar/feed.js` looks a session up where the agent runs: `readTextFile` and
+  `exec("lsof")` with `on`, that machine's home asked for once. So a process there is
+  never matched with a session here.
+- Its log is read from a copy: `data/remote-logs/<machine>/<path>` (ignored by git),
+  brought up to date by `tools/mirror <machine> <file there> <copy here>`: `hc exec
+  --on` with `tail -c +N`, appended to the copy, so bytes arrive as they are; the first
+  time the file's last 4 MB, with where the copy begins noted in `<copy>.from`. The
+  session's record keeps `log` (the copy), `on` and `source`; everything that reads a
+  log reads the copy and knows nothing of this.
+- `session-sidebar/mirror.js` runs it: when the agent's state changes (with the rest
+  of the feed), and every 3 s while it works (`Mirror`, on the sidebar's timer).
+- A chat on another machine carries `machine`: shown on its row, in the bar ("on box")
+  and in a conversation's tag. `folder` is none for it: no file cards, no viewer.
+  "Continue in …" isn't offered: the brief would have to be written there.
+- To try it: `demo/shoot --keep && demo/remote` (Docker). The container runs an sshd
+  and is added with `hc machine add --via 'ssh -p 2222 -i <a key made for it> …'`:
+  real ssh, nothing of `~/.ssh` touched. Its agent is `demo/agent … talk`, which
+  answers what is typed to it. `demo/remote slow <ms>` delays every packet (`tc
+  netem`), `cut` and `back` freeze the container and let it go on, `off` removes it.
+- Two things learned there. A hidden Herdr window doesn't draw, so nothing a mod does
+  in `render` happens: to watch the demo from a script, ask it for a frame (`herdr-app
+  shot`) as you go. And a status report with `msg` after the state (`state=working:
+  app=…:msg=…`) is taken as the first report of a terminal but not as a later change:
+  the stand-in reports the bare state when it turns to work.
 
 ## Groups
 

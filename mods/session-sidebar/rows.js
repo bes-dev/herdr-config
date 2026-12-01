@@ -69,6 +69,9 @@ export function chatRow(c, t, now, open, resume, m = {}) {
       // A chat in a worktree of the project: its branch.
       .when(Boolean(c.branch), (el) => el.child(h_flex().flex_none().max_w(90).gap(3).items_center().text_size(11).text_color(t.dim)
         .child(svg(icon("git-branch")).size(10).flex_none()).child(div().truncate().child(c.branch))))
+      // An agent on another machine: which one.
+      .when(Boolean(c.machine), (el) => el.child(h_flex().flex_none().max_w(80).gap(3).items_center().text_size(11).text_color(t.dim).tooltip(`Runs on ${c.machine}`)
+        .child(svg(icon("server")).size(10).flex_none()).child(div().truncate().child(c.machine))))
       .when(Boolean(m.muted), (el) => el.child(svg("mods/session-sidebar/bell-off.svg").size(11).flex_none().text_color(t.dim)))
       .child(when(c, t, now)))
     .child(h_flex().gap(8).items_center().when(!c.name, (el) => el.pl(22))
