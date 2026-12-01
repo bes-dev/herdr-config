@@ -12,13 +12,14 @@ import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, TextView, Editor, EditorState } from "gpui-base";
 import { props, exec, appHome, readTextFile, closeOverlay, theme, settings, window, shared, setShared, home, checking } from "herdr";
 import { ext, kindOf, language, table } from "./kinds.js";
-import { prune, picture, pages, glance } from "./pages.js";
+import { prune, picture, pages, glance, shapes } from "./pages.js";
 
 const STATE = "chats.file";
 const WATCH = 2000; // ms between looks at whether the file changed
 const READ = 2000000; // bytes of a file read as text
 const SHOWN = 400000; // characters of it shown
 const PAGES = 8; // a PDF's pages drawn at a time
+const SHEET = 880; // px a page is wide at the most: wider, its text is larger than it reads well
 const VIEWS = { view: "Preview", source: "Source", diff: "Changes" };
 const TILE = { markdown: "ansi4", table: "ansi6", image: "ansi2", pdf: "ansi1", text: "ansi5" }; // a kind's color: theme colors
 
@@ -70,7 +71,7 @@ export default class ChatFile extends View {
   load(entry, cx) {
     const shown = this.shown = `${entry.file} ${entry.line}`, kind = kindOf(entry.file);
     this.release();
-    Object.assign(this, { entry, kind, info: null, ready: false, text: null, diff: null, pics: [], total: null, error: null, view: entry.line && kind !== "image" && kind !== "pdf" ? "source" : "view" });
+    Object.assign(this, { entry, kind, info: null, ready: false, text: null, diff: null, pics: [], tall: [], total: null, error: null, view: entry.line && kind !== "image" && kind !== "pdf" ? "source" : "view" });
     cx.spawn(async (cx) => {
       const info = await this.stat(entry.file).catch(() => null);
       if (this.shown !== shown) return;
@@ -87,8 +88,8 @@ export default class ChatFile extends View {
     const { entry: { file }, info, kind } = this;
     const ours = () => this.shown === shown;
     if (kind === "image") {
-      const drawn = await picture(file, info.mtime);
-      if (ours()) this.pics = [drawn];
+      const drawn = [await picture(file, info.mtime)], tall = await shapes(drawn);
+      if (ours()) Object.assign(this, { pics: drawn, tall });
       return;
     }
     if (kind === "pdf") return this.more(PAGES, shown);
@@ -97,7 +98,8 @@ export default class ChatFile extends View {
       Object.assign(this, { kind: "other", view: "view", ready: true });
       cx.notify();
       const seen = await glance(file, info.mtime);
-      if (ours() && seen) this.pics = [seen];
+      const tall = seen ? await shapes([seen]) : [];
+      if (ours() && seen) Object.assign(this, { pics: [seen], tall });
       return;
     }
     const folder = file.slice(0, file.lastIndexOf("/"));
@@ -112,8 +114,8 @@ export default class ChatFile extends View {
 
   // A PDF's pages up to `upto`.
   async more(upto, shown = this.shown) {
-    const drawn = await pages(this.entry.file, this.info.mtime, upto);
-    if (this.shown === shown) Object.assign(this, { pics: drawn.paths, total: drawn.total });
+    const drawn = await pages(this.entry.file, this.info.mtime, upto), tall = await shapes(drawn.paths);
+    if (this.shown === shown) Object.assign(this, { pics: drawn.paths, tall, total: drawn.total });
   }
 
   // The file was written again, or is gone: what is shown follows it.
@@ -162,16 +164,20 @@ export default class ChatFile extends View {
     if (!this.info) return note("This file is gone: it was moved or deleted after the message.");
     if (this.error) return note(this.error);
     const scroll = (id) => v_flex().id(id).size_full().min_h(0).overflow_y_scrollbar();
-    const drawn = (path) => image(path).w_full().rounded(4).border_1().border_color(t.border).bg("#ffffff"); // a page is white where it is empty
+    // A picture at the width there is for it (`most` at the most), as tall as its shape
+    // makes it. A page is white where it is empty, and stands on the canvas as a sheet.
+    const room = Math.max(200, (this.size?.width ?? 900) / settings().zoom - 32);
+    const fit = (path, i, most) => { const wide = Math.min(room, most); return image(path).w(wide).h(Math.round(wide * (this.tall[i] ?? 1))).flex_none(); };
+    const drawn = (path, i) => fit(path, i, SHEET).rounded(3).border_1().border_color(t.border).bg("#ffffff").shadow_sm();
     if (this.kind === "pdf") {
       const rest = this.total == null ? this.pics.length % PAGES === 0 && this.pics.length > 0 : this.pics.length < this.total;
-      return scroll("pages").p(16).gap(12).bg(t.canvas).children(this.pics.map(drawn))
+      return scroll("pages").p(16).gap(14).items_center().bg(t.canvas).children(this.pics.map(drawn))
         .when(rest, (el) => el.child(h_flex().justify_center().child(button("more-pages", this.total ? `Show more pages (${this.pics.length} of ${this.total})` : "Show more pages", t,
           (cx) => cx.spawn(async (cx) => { await this.more(this.pics.length + PAGES).catch((error) => { this.error = String(error.message ?? error); }); cx.notify(); })))));
     }
-    if (this.kind === "image") return scroll("picture").p(16).items_center().bg(t.canvas).children(this.pics.map((path) => image(path).max_w_full()));
+    if (this.kind === "image") return scroll("picture").p(16).items_center().bg(t.canvas).children(this.pics.map((path, i) => fit(path, i, Infinity)));
     if (this.kind === "other") {
-      return this.pics.length ? scroll("glance").p(16).bg(t.canvas).children(this.pics.map(drawn))
+      return this.pics.length ? scroll("glance").p(16).items_center().bg(t.canvas).children(this.pics.map(drawn))
         : note(this.info.size > READ ? `${sized(this.info.size)}: too large to show here. Open it in its own program.` : "Nothing here can show this kind of file. Open it in its own program.");
     }
     if (this.view !== "view") return div().size_full().min_h(0).child(Editor.new(this.editors[this.view]).size_full());
@@ -200,7 +206,7 @@ export default class ChatFile extends View {
           .child(v_flex().flex_1().min_w(0)
             .child(h_flex().gap(8).items_center()
               .child(div().min_w(0).truncate().text_size(13).font_semibold().child(name))
-              .when(Boolean(this.info), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(sized(this.info.size))))
+              .when(Boolean(this.info), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child([sized(this.info.size), this.kind === "pdf" && this.total && `${this.total} ${this.total === 1 ? "page" : "pages"}`].filter(Boolean).join(" · "))))
               .when(Boolean(entry.by), (el) => el.child(div().flex_none().text_size(11).text_color(t[entry.color] ?? t.muted).child(`${entry.note ?? "from"} ${entry.note ? "by " : ""}${entry.by}`))))
             .child(div().truncate().text_size(11).text_color(t.dim).child(`${folder}${entry.line ? ` · line ${entry.line}` : ""}`)))
           .when(views.length > 1, (el) => el.child(h_flex().flex_none().p(2).gap(2).rounded(7).bg(t.hover).on_mouse_down("left", stop)
@@ -223,7 +229,7 @@ export default class ChatFile extends View {
         .when(!entry, (el) => el.child(div().flex_1()))
         .child(button("file-close", "✕", t, () => closeOverlay(props().overlay)).tooltip("Close (Esc)")))
       // What is selected or scrolled in it isn't a pull on the window.
-      .child(v_flex().flex_1().min_h(0).on_mouse_down("left", stop).child(this.body(t)));
+      .child(v_flex().id("file-body").on_size_change((size, cx) => { this.size = size; cx.notify(); }).flex_1().min_h(0).on_mouse_down("left", stop).child(this.body(t)));
   }
 }
 

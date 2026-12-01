@@ -186,6 +186,11 @@ A message's files are cards under it in a group; a click opens the viewer.
   (`unquoted` reads a message that is its quote alone).
 - `chat-group.export` (the palette, a group's menu) writes the conversation as read
   here to `data/chat-exports/<title>-<date>.md` and opens it in the viewer.
+- A card opens here or in the system's program: a click previews (`chats.file` and the
+  viewer), Cmd-click or the arrow at its end runs `open` (`xdg-open`, `start`), and a
+  click on what the viewer has nothing to show of does that too. A right-click opens
+  `chat-menu` with both, Reveal (macOS) and Copy path; for those the menu mod has two
+  more steps, `["exec", program, args]` and `["copy", text]`.
 - What counts as a name and which file it is, is `tools/relay/src/attach.rs`, with its
   tests. A name is a word with an extension or a slash, or a known plain name
   (Makefile), outside fenced code; in backticks, quotes or a link's target it may hold
@@ -212,6 +217,11 @@ A message's files are cards under it in a group; a click opens the viewer.
   `osascript`; `pdftoppm` off macOS), a Quick Look thumbnail (`qlmanage`).
 - An editor can't be made while drawing (`EditorState.new` fails in `render`): the
   viewer makes its editors when the file is read.
+- An image is given the room of its own pixels unless told a size: `image(path).w_full()`
+  draws it at the width there is and leaves the rest of that room empty under it (a
+  PDF's pages stood a screen apart). So the viewer asks `file` for each picture's shape
+  (`shapes()` in `pages.js`) and sets width and height itself, from the width it has
+  (`on_size_change`). A page is 880 px wide at the most, centered, 14 px from the next.
 - `chat-file/link.js` handles Cmd-clicks on documents in terminals (the layout's root
   `link_handlers`, the mod's rules in `mod.json`: Markdown, PDF, images, CSV); code
   files are left to the editor Herdr would open. `mod.open chat-file` (the palette's
