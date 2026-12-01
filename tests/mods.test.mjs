@@ -1,0 +1,67 @@
+// The parts of the mods that are plain logic, run under node:  node --test tests/
+//
+// A mod's module imports "herdr" and "gpui-kit", which only Herdr has: here each is
+// loaded with those imports cut out, so only what needs neither can be tested.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const load = (file) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../mods/${file}`, import.meta.url), "utf8").replace(/^import .* from "(herdr|gpui-kit|gpui-base|fs\/promises)";$/gm, ""))}`);
+
+const address = await load("chat-group/address.js"), question = await load("chat-group/question.js"), kinds = await load("chat-file/kinds.js");
+const members = [{ name: "atlas-web", handle: "atlas-web" }, { name: "alder", handle: "alder" }];
+
+test("who a message is for", () => {
+  assert.deepEqual(address.tagged(members, "@alder look at this"), [members[1]]);
+  assert.deepEqual(address.tagged(members, "both of you, @all"), members);
+  assert.equal(address.tagged(members, "mail me at a@alder.dev"), null); // an @ inside a word is an address
+  assert.equal(address.tagged(members, "nobody here"), null);
+  assert.equal(address.untagged(members, "@alder, @atlas-web: run it"), "run it");
+  assert.equal(address.untagged(members, "ask @alder about it"), "ask @alder about it"); // inside a sentence it is said
+});
+
+test("the tag being typed", () => {
+  assert.deepEqual(address.completions(members, "hello @al"), ["alder", "all"]);
+  assert.deepEqual(address.completions(members, "hello @"), ["atlas-web", "alder", "all"]);
+  assert.deepEqual(address.completions(members, "hello"), []);
+  assert.equal(address.completed("hello @al", "alder"), "hello @alder ");
+});
+
+test("a reply's quote", () => {
+  const sent = `${address.quoting("alder", "first line\nsecond")}my answer`;
+  assert.deepEqual(address.unquoted(sent), { quote: "alder: first line\nsecond", body: "my answer" });
+  assert.deepEqual(address.quoted(members, "alder: first line\nsecond"), { author: members[1], text: "first line\nsecond" });
+  assert.deepEqual(address.unquoted("no quote"), { body: "no quote" });
+});
+
+test("files attached to a message", () => {
+  const sent = address.attaching("look at these", ["/a/b c.md", "/x/dir"]);
+  assert.deepEqual(address.detached(sent), { text: "look at these", paths: ["/a/b c.md", "/x/dir"] });
+  assert.deepEqual(address.detached(address.attaching("", ["/only.pdf"])), { text: "", paths: ["/only.pdf"] });
+  assert.deepEqual(address.detached("Attached: nothing of the kind"), { text: "Attached: nothing of the kind", paths: [] });
+  assert.equal(address.attaching("plain", []), "plain");
+});
+
+test("a question read off a screen", () => {
+  const menu = question.parse(["some output", "──────────────────────", " Run this command?", "", "   ./migrate.sh --target staging", "",
+    " ❯ Yes", "   Yes, and don't ask again", "   No, tell the agent what to do", "──────────────────────"].join("\n"));
+  assert.deepEqual(menu.options.map((option) => option.label), ["Yes", "Yes, and don't ask again", "No, tell the agent what to do"]);
+  assert.equal(menu.cursor, 0);
+  assert.deepEqual(menu.text.filter(Boolean), [" Run this command?", "   ./migrate.sh --target staging"]);
+  // An agent that only waits has no menu: it can be written to.
+  const waiting = question.parse("  ⎿  You've hit your 5-hour limit · resets 3:20pm\n\n⏺ Usage limit reached · set to continue automatically at 3:20pm\n");
+  assert.deepEqual(waiting.options, []);
+  assert.equal(waiting.cursor, -1);
+});
+
+test("what a file is shown as", () => {
+  assert.equal(kinds.kindOf("/a/Plan.MD"), "markdown");
+  assert.equal(kinds.kindOf("/a/t.csv"), "table");
+  assert.equal(kinds.kindOf("/a/p.heic"), "image");
+  assert.equal(kinds.kindOf("/a/x.rs"), "text");
+  assert.equal(kinds.kindOf("/a/Makefile"), "text");
+  assert.equal(kinds.language("/a/x.tsx"), "js");
+  assert.equal(kinds.table('name,note\nalder,"says ""ok"", twice"\nwren,a|b\n', "t.csv"), '| name | note |\n| --- | --- |\n| alder | says "ok", twice |\n| wren | a\\|b |');
+  assert.equal(kinds.table("a\tb\n1\t2", "t.tsv"), "| a | b |\n| --- | --- |\n| 1 | 2 |");
+});

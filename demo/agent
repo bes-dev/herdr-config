@@ -1,0 +1,26 @@
+#!/bin/sh
+# A stand-in for a coding agent, for screenshots: it reports a status the way agents
+# do (OSC 7501), names its terminal, prints a screen and holds its session log open
+# where the harness it plays would, so the mods find it as they find a real one.
+#
+#   agent <app> <status> <title> <log> <screen> [<later>]
+#
+# <app>: claude-code, codex or elmee. <status>: idle, working or blocked, with anything
+# else a report takes after it (":msg=..."). <screen>: a file to print. <later>: the
+# status it reports a few seconds on (working, then idle: it finished unseen).
+app=$1 status=$2 title=$3 log=$4 screen=$5 later=$6
+report() { printf '\033]7501;state=%s:app=%s\007' "${1%%:*}" "$app${1#"${1%%:*}"}"; }
+printf '\033]2;%s\007' "$title"
+cat "$screen"
+# Claude Code notes each running session by its process; Codex and elmee hold the log open.
+if [ "$app" = claude-code ]; then
+  mkdir -p ~/.claude/sessions
+  printf '{"cwd":"%s","sessionId":"%s"}' "$PWD" "$(basename "$log" .jsonl)" >~/.claude/sessions/$$.json
+fi
+exec 3<"$log"
+report "$status"
+if [ -n "$later" ]; then
+  sleep 4
+  report "$later"
+fi
+exec sleep 1000000

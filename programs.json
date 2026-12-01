@@ -1,0 +1,12 @@
+{
+  "programs": {
+    "elmee": {
+      "name": "elmee",
+      "icon": "icons/elmee.svg",
+      "tint": false,
+      "run": [
+        "elmee"
+      ]
+    }
+  }
+}

@@ -1,0 +1,46 @@
+# Allowlist: everything else here is Herdr's own (shipped layouts, mods, themes,
+# icons, type files) or this machine's live state (shared.json, view.json, data/).
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/AGENTS.local.md
+!/settings.json
+!/keys.json
+!/programs.json
+
+# The one icon that isn't shipped.
+!/icons/
+/icons/*
+!/icons/elmee.svg
+
+!/layouts/
+/layouts/*
+!/layouts/session-sidebar.json
+
+# Our mods, without the files Herdr writes into every mod folder.
+!/mods/
+/mods/*
+!/mods/session-sidebar/
+!/mods/chat-*/
+/mods/*/jsconfig.json
+/mods/*/*.d.ts
+
+# Our tools: their sources, not what is built from them.
+!/tools/
+/tools/bin/
+/tools/*/target/
+
+# The screenshots in the README and what takes them.
+!/demo/
+!/docs/
+
+!/.github/
+
+# The tests of the mods' logic.
+!/tests/
+
+# For Herdr's catalog of layouts: the brief to build this from, and its picture.
+!/RECIPE.md
+!/preview.png
+

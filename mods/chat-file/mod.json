@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "overlay": { "width": 920, "height": 720 },
+  "palette": [
+    { "title": "Show the last file viewed", "command": "mod.open", "args": { "name": "chat-file" }, "words": "markdown pdf image viewer preview attachment" }
+  ],
+  "link_handlers": [
+    { "kind": "file", "pattern": "(?i)\\.(md|markdown|mdx|pdf|png|jpe?g|gif|webp|svg|csv|tsv)$" }
+  ]
+}

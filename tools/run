@@ -1,0 +1,43 @@
+#!/bin/sh
+# Runs a tool of this folder: tools/run <name> <args...>
+#
+# A tool is a Rust crate in tools/<name>. It is built on first use, and again when
+# its source changes, into tools/bin/<name>; the build goes on in the background.
+# Exits 75 while the tool is being built and 76 when it can't be: tools/bin/<name>.log
+# says why, and the build is tried again once the source changes.
+#
+# Nothing of a build stays but the binary: cargo works in a temporary directory that
+# is removed afterwards, so no target/ grows here. Each build is a full one; with one
+# small dependency that is some seconds.
+here=$(cd "$(dirname "$0")" && pwd)
+name=$1
+shift
+src=$here/$name bin=$here/bin/$name
+built=$bin.built lock=$bin.building
+
+build() {
+  target=$(mktemp -d)
+  trap 'rm -rf "$target"; rmdir "$lock"' EXIT
+  touch "$built.now" # what changes during the build is built again
+  if cargo build --release --locked --manifest-path "$src/Cargo.toml" --target-dir "$target"; then
+    cp "$target/release/$name" "$bin.new" && mv "$bin.new" "$bin"
+  else
+    rm -f "$bin"
+  fi
+  mv "$built.now" "$built"
+}
+
+if [ ! -e "$built" ] || [ -n "$(find "$src/Cargo.toml" "$src/Cargo.lock" "$src/src" -newer "$built" -print -quit)" ]; then
+  mkdir -p "$here/bin"
+  # A build that died (a reboot in the middle of it) left its lock: after a quarter of an hour it is nobody's.
+  find "$lock" -maxdepth 0 -mmin +15 -exec rmdir {} \; 2>/dev/null
+  if mkdir "$lock" 2>/dev/null; then
+    (build) >"$bin.log" 2>&1 </dev/null &
+  fi
+  exit 75
+fi
+if [ ! -x "$bin" ]; then
+  cat "$bin.log" >&2
+  exit 76
+fi
+exec "$bin" "$@"

@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Screenshots of this setup with made-up projects and agents, for the README.
+
+    demo/shoot [out-dir]        (default: docs/)
+    demo/shoot --keep           leave the demo running, to look around in it
+    HERDR_BIN=/path/to/herdr demo/shoot    where Herdr isn't in /Applications
+
+Nothing of the person's is shown or touched: a second Herdr runs on a copy of the
+tracked files, with its own home folder and its own herdr-core (HC_SESSION), both
+under /tmp/herdr-demo and removed at the end. The agents are demo/agent: stand-ins
+that report a status and hold a session log written here. A second Herdr window
+opens while this runs.
+"""
+
+import json, os, shutil, subprocess, sys, time, uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+KEEP = "--keep" in sys.argv
+OUT = Path(next((arg for arg in sys.argv[1:] if arg != "--keep"), REPO / "docs")).resolve()
+ROOT = Path("/tmp/herdr-demo").resolve()  # as a shell there names it: Claude Code's log path is made from it
+APP, HOME = ROOT / "app", ROOT / "home"
+HERDR = os.environ.get("HERDR_BIN", "/Applications/Herdr.app/Contents/MacOS/Herdr")  # the app itself: elsewhere, say where it is
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("HC_")} | {"HC_SESSION": "herdr-demo", "HERDR_APP_HOME": str(APP), "HOME": str(HOME)}
+NOW = datetime.now(timezone.utc)
+
+
+def run(*args, **more):
+    return subprocess.run(args, env=ENV, capture_output=True, text=True, **more)
+
+
+def do(command, **args):
+    """An app command in the demo window; what it made."""
+    done = run("herdr-app", "do", command, json.dumps(args))
+    return json.loads(done.stdout or "{}")
+
+
+def stamp(minutes_ago):
+    return (NOW - timedelta(minutes=minutes_ago)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+# A conversation is [(minutes ago, "you" | "agent", text, tool calls before it, the files those wrote)].
+def claude(said, folder):
+    for ago, who, text, tools, *wrote in said:
+        for n in range(tools):
+            file = (wrote[0] if wrote else [])[n : n + 1]
+            use = {"name": "Edit", "input": {"file_path": str(folder / file[0]), "old_string": "a\nb", "new_string": "a\nb\nc\nd\ne\nf\ng\nh\ni"}} if file else {"name": "Bash", "input": {}}
+            yield {"type": "assistant", "timestamp": stamp(ago), "message": {"role": "assistant", "content": [{"type": "tool_use", **use}]}}
+        role = "user" if who == "you" else "assistant"
+        yield {"type": role, "timestamp": stamp(ago), "message": {"role": role, "content": text if who == "you" else [{"type": "text", "text": text}]}}
+
+
+def codex(said, _folder):
+    for ago, who, text, tools, *_wrote in said:
+        for _ in range(tools):
+            yield {"type": "response_item", "timestamp": stamp(ago), "payload": {"type": "function_call", "name": "shell", "arguments": "{}"}}
+        role, kind = ("user", "input_text") if who == "you" else ("assistant", "output_text")
+        yield {"type": "response_item", "timestamp": stamp(ago), "payload": {"type": "message", "role": role, "content": [{"type": kind, "text": text}]}}
+
+
+def elmee(said, _folder):
+    for n, (_ago, who, text, *_rest) in enumerate(said):
+        yield {"id": n + 1, "message": {"role": "user" if who == "you" else "assistant", "content": text}}
+
+
+def log_path(app, folder):
+    """Where the harness `app` would keep the log of a session started in `folder`."""
+    session = str(uuid.uuid4())
+    if app == "claude-code":
+        return HOME / ".claude/projects" / "".join(c if c.isalnum() else "-" for c in str(folder)) / f"{session}.jsonl"
+    if app == "codex":
+        return HOME / ".codex/sessions" / f"rollout-{NOW:%Y-%m-%dT%H-%M-%S}-{session}.jsonl"
+    return HOME / ".elmee/sessions" / session[:16] / "1.jsonl"
+
+
+ASKED = "We ship 2.4 on Friday. What is still open on your side?"
+TIMING = "Four minutes with the write lock is fine on Thursday night. Run it against staging once more and post the timing."
+
+# Each chat: the project's folder, the harness, its status report (two, with | between:
+# the second a few seconds on), its title and what was said.
+CHATS = {
+    "web": ("atlas-web", "claude-code", "working:msg=Running the layout tests", "Legend overlaps the search box", [
+        (190, "you", "The map legend covers the search box on narrow phones. Find out why and fix it.", 0),
+        (171, "agent", "Found it: the legend is positioned against the viewport, the search box against the map container, so under 380 px they meet. I moved the legend into the container and gave it a collapsed state below that width.\n\nThe layout tests pass, and I added one for 360 px.", 14),
+        (64, "you", ASKED, 0),
+        (62, "agent", "Two things:\n\n- **Legend under 380 px.** Fixed on `release/2.4`, waiting for review.\n- **Offline banner.** It never clears after a reconnect. The fix is ready, but it needs the API to send `Retry-After` so the client knows when to ask again.\n\nNothing else is open on the web side.", 3),
+        (9, "you", f"`Retry-After` is in. Rebase on main and run the layout tests once more.\n\nAttached:\n- `{HOME}/work/atlas-api/docs/migration.md`\n- `{HOME}/work/atlas-web/tests`", 0),
+        (8, "agent", "Rebased on main, no conflicts. Running the layout tests now.", 2, ["tests/layout.spec.ts"]),
+    ]),
+    "flaky": ("atlas-web", "claude-code", "working|idle", "Flaky test in the tile loader", [
+        (95, "you", "tile-loader.spec.ts fails about one run in ten. Find the cause, don't just retry it.", 0),
+        (41, "agent", "The test raced the cache warm-up: it asked for a tile before the worker had registered. I made the loader wait for the worker's ready message instead of a timer, and the test now passes 200 runs in a row.", 31),
+    ]),
+    "api": ("atlas-api", "codex", "blocked:kind=permission:msg=Run the tile cache migration on staging", "Tile cache migration", [
+        (64, "you", ASKED, 0),
+        (61, "agent", "`Retry-After` is in since this morning (#412).\n\nStill open: the **tile cache migration**. It is written and tested on a copy of staging. It takes about four minutes and needs the write lock for that time.", 6),
+        (33, "you", TIMING, 0),
+        (32, "agent", "Will do. I need to run the migration script against staging for that. The plan is in migration.md, the last timings in `docs/timing.csv`.", 1),
+    ]),
+    "docs": ("atlas-docs", "elmee", "idle", "Release notes for 2.4", [
+        (64, "you", ASKED, 0),
+        (60, "agent", "The changelog and the upgrade note are drafted. I need one sentence from the API side: how long the cache migration keeps the map read-only.", 0),
+    ]),
+}
+
+# What the agents wrote and name: each project's files.
+FILES = {
+    "atlas-web": {"tests/layout.spec.ts": "import { test, expect } from \"@playwright/test\";\n\ntest(\"legend stays inside the map container\", async ({ page }) => {\n  await page.setViewportSize({ width: 360, height: 740 });\n  await page.goto(\"/map\");\n  const map = await page.locator(\"#map\").boundingBox();\n  const legend = await page.locator(\".legend\").boundingBox();\n  expect(legend.x + legend.width).toBeLessThanOrEqual(map.x + map.width);\n});\n"},
+    "atlas-api": {
+        "docs/migration.md": "# Tile cache migration\n\nMoves the tile cache from one table per zoom level to one table keyed by tile id.\n\n## Plan\n\n1. Take the write lock on the tile cache.\n2. Copy the tiles, zoom level by zoom level.\n3. Swap the tables and release the lock.\n\n| Step | Staging | Needs the lock |\n|---|---|---|\n| Copy | 3 min 20 s | yes |\n| Swap | 4 s | yes |\n| Verify | 35 s | no |\n\n## Rolling back\n\nThe old tables stay for a week:\n\n```sh\n./scripts/migrate-tiles.sh --target staging --undo\n```\n\n- [x] Tested on a copy of staging\n- [ ] Timed on staging itself\n",
+        "docs/timing.csv": "run,copy_s,swap_s,verify_s\n1,203,4,36\n2,198,4,35\n3,200,5,34\n",
+    },
+}
+
+SCREENS = {
+    "web": "\n ● Rebased on main, no conflicts. Running the layout tests now.\n\n ● Bash(npm run test:layout)\n   ⎿  Running 48 layout tests\n      ✓ legend stays inside the map container (360 px)\n      ✓ legend collapses below 380 px\n      ✓ search box keeps its width (412 px)\n      … 31 of 48\n\n ✻ Running the layout tests… (1m 12s)\n\n────────────────────────────────────────────────────────────────────────\n ❯ \n────────────────────────────────────────────────────────────────────────\n",
+    "api": "\n ● Will do. I need to run the migration script against staging for that.\n\n────────────────────────────────────────────────────────────────────────\n Run this command?\n\n   ./scripts/migrate-tiles.sh --target staging --report timing\n\n   It takes the write lock on the tile cache for about four minutes.\n\n ❯ Yes\n   Yes, and don't ask again for this script\n   No, tell the agent what to do instead\n────────────────────────────────────────────────────────────────────────\n",
+}
+
+
+def start():
+    subprocess.Popen([HERDR], env=ENV, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(60):
+        time.sleep(0.5)
+        if run("herdr-app", "status").returncode == 0:
+            return
+    sys.exit("the demo Herdr didn't start")
+
+
+def stop():
+    do("app.quit")
+    time.sleep(2)
+
+
+def shot(name):
+    OUT.mkdir(parents=True, exist_ok=True)
+    run("herdr-app", "shot", str(OUT / name))
+    print(OUT / name)
+
+
+def main():
+    run("herdr-app", "do", "app.quit")  # a demo left running
+    run("hc", "server", "stop")
+    shutil.rmtree(ROOT, ignore_errors=True)
+    APP.mkdir(parents=True)
+    HOME.mkdir()
+    files = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True).stdout.split()
+    for file in files:
+        (APP / file).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / file, APP / file)
+    shutil.copytree(REPO / "demo", APP / "demo", dirs_exist_ok=True)
+    if (REPO / "tools/bin").exists():  # built already, and newer than the copied sources: no wait for cargo
+        shutil.copytree(REPO / "tools/bin", APP / "tools/bin")
+        for stamp in (APP / "tools/bin").glob("*.built"):
+            stamp.touch()
+    if (REPO / "update-notes.json").exists():  # which versions' news were seen: none to announce
+        shutil.copy2(REPO / "update-notes.json", APP)
+    (HOME / ".zshrc").write_text("PROMPT='%1~ %# '\n")  # a shell that names nobody
+    (APP / "shared.json").write_text(json.dumps({"layout": "session-sidebar", "frame.welcomed": True, "workspace.panels": ["files", "changes"]}))
+
+    start()
+    tabs, spaces = {}, {}
+    for key, (project, app, status, title, said) in CHATS.items():
+        folder = HOME / "work" / project
+        if project not in spaces:
+            folder.mkdir(parents=True)
+            run("git", "init", "-q", "-b", "release/2.4" if project == "atlas-web" else "main", cwd=folder)
+            for name, text in FILES.get(project, {}).items():
+                (folder / name).parent.mkdir(parents=True, exist_ok=True)
+                (folder / name).write_text(text)
+        log = log_path(app, folder)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("".join(json.dumps(line, ensure_ascii=False) + "\n" for line in {"claude-code": claude, "codex": codex, "elmee": elmee}[app](said, folder)))
+        if app == "elmee":  # its log has no times: what is in it is as old as the file
+            asked = (NOW - timedelta(minutes=said[0][0])).timestamp()
+            os.utime(log, (asked, asked))
+        screen = ROOT / f"{key}.screen"
+        screen.write_text(SCREENS.get(key, ""))
+        argv = [str(APP / "demo/agent"), app, status.split("|")[0], title, str(log), str(screen), *status.split("|")[1:]]
+        made = do("tab.new", space=spaces[project], argv=argv, focus=False) if project in spaces else do("space.new", folder=str(folder), argv=argv)
+        spaces.setdefault(project, made["space"])
+        tabs[key] = made["tab"]
+        time.sleep(1.5)
+    time.sleep(12)  # the sidebar finds the sessions and reads what was said last
+
+    # One chat on screen.
+    do("tab.select", id=tabs["web"])
+    time.sleep(3)
+    shot("chats.png")
+
+    # A group is the person's choice, kept in shared state: written while the app is down.
+    # Then a project's own group, of all its agents, and a file of the group in the viewer.
+    groups = {"g1": {"chats": [tabs["web"], tabs["api"], tabs["docs"]], "name": "Release 2.4"}, spaces["atlas-web"]: {"project": True, "chats": []}}
+    viewed = {"files": [{"file": str(HOME / "work/atlas-api/docs" / name), "by": "atlas-api", "color": "ansi5"} for name in ("migration.md", "timing.csv")], "at": 0}
+    # Last, one agent's own chat read as a conversation, found by a word said in it.
+    for group, name, file, talk in (("g1", "group.png", None, {}), (spaces["atlas-web"], "project.png", None, {}), ("g1", "file.png", viewed, {}),
+                                    (None, "talk.png", None, {"chats.talk": True, "chats.find": {"chat": tabs["web"], "words": "legend"}})):
+        stop()
+        shared = json.loads((APP / "shared.json").read_text())
+        shared.update({"chats.groups": groups, "chats.group": group, "chats.file": file, **talk})
+        (APP / "shared.json").write_text(json.dumps(shared))
+        start()
+        time.sleep(14)  # the sidebar finds the sessions again, the group reads them
+        if file:
+            do("mod.open", name="chat-file")
+            time.sleep(4)
+        shot(name)
+    if KEEP:
+        return print(f"still running: HC_SESSION=herdr-demo HERDR_APP_HOME={APP} HOME={HOME}; quit it and run `hc server stop` with those set")
+
+    stop()
+    run("hc", "server", "stop")
+    shutil.rmtree(ROOT, ignore_errors=True)
+
+
+main()
