@@ -1,15 +1,18 @@
 // A context menu whose items come in props: { items: [{ label, icon, divider?, steps }] }.
 // A step is ["run", command, args], ["open", overlay], ["toggle", sharedKey, id]
 // (in or out of a shared set), ["set", sharedKey, id, value] (in a shared map) or
-// ["put", sharedKey, value] (the shared value itself).
+// ["put", sharedKey, value] (the shared value itself), ["exec", program, args] (a
+// program is run) or ["copy", text] (to the clipboard).
 // ↑/↓ move, Enter runs, Esc closes.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, run, openOverlay, closeOverlay, theme, shared, setShared } from "herdr";
+import { props, run, exec, openOverlay, closeOverlay, theme, shared, setShared } from "herdr";
 
 const STEP = {
   run,
+  exec: (program, args) => exec(program, args).catch(() => {}),
+  copy: (text, cx) => cx.write_to_clipboard(text),
   open: openOverlay,
   put: setShared,
   toggle(key, id) {
@@ -29,9 +32,9 @@ export default class ChatMenu extends View {
     this.handle.focus();
   }
 
-  choose(item) {
+  choose(item, cx) {
     closeOverlay(props().overlay);
-    for (const [kind, ...args] of item.steps) STEP[kind](...args);
+    for (const [kind, ...args] of item.steps) STEP[kind](...args, cx);
   }
 
   render() {
@@ -41,7 +44,7 @@ export default class ChatMenu extends View {
       .on_key_down((e, cx) => {
         if (e.key === "down") this.at = (this.at + 1) % items.length;
         else if (e.key === "up") this.at = (this.at + items.length - 1) % items.length;
-        else if (e.key === "enter") this.choose(items[this.at]);
+        else if (e.key === "enter") this.choose(items[this.at], cx);
         else if (e.key === "escape") closeOverlay(props().overlay);
         else return;
         cx.notify();
@@ -50,7 +53,7 @@ export default class ChatMenu extends View {
         .when(Boolean(item.divider), (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
         .child(h_flex().id(`item-${i}`).h(31).px(8).gap(9).rounded(7).items_center().text_color(t.foreground)
           .when(i === this.at, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
-          .on_click(() => this.choose(item))
+          .on_click((_e, cx) => this.choose(item, cx))
           .child(svg(`mods/workspace-chrome/${item.icon}.svg`).size(14).flex_none().text_color(t.muted))
           .child(div().flex_1().child(item.label)))));
   }

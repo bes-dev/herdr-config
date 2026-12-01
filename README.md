@@ -121,6 +121,11 @@ is attached, and so is a picture pasted into it (a screenshot on the clipboard).
 with the draft. The agents are sent the paths; you see the files. Anything can be
 attached: a folder, an archive or a film is named on its card and opens nothing.
 
+A card opens two ways. A click shows the file here, in the viewer; the arrow at the
+card's end, or Cmd-click, opens it in the program your system has for it. What the
+viewer can't show (a folder, an archive) opens that way on a plain click. A right-click
+offers both, with "Reveal in Finder" and "Copy path".
+
 A click opens the file in a viewer beside the conversation, a window you can move and
 keep open while you go on talking:
 

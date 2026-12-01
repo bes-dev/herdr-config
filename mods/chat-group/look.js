@@ -141,21 +141,32 @@ const sized = (bytes) => (bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${Mat
 // What the viewer has nothing to show of: archives, sound and film, programs, databases.
 const CLOSED = /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|dmg|pkg|iso|exe|dll|so|dylib|bin|o|a|class|jar|wasm|mp3|wav|flac|m4a|mp4|mov|avi|mkv|webm|sqlite|db)$/i;
 
+// Whether the viewer has something to show of a file: not of a folder, nor of those.
+export const previewed = (f) => !f.gone && !f.dir && !CLOSED.test(f.name);
+
 // A file a message comes with (files.js): its kind, its name, its size; "edited" when
-// the agent wrote it before saying this, struck out when it is gone since. A click
-// opens it (`open`), unless it is a folder or nothing the viewer shows: those are named
-// only. `drop`: given for a file not sent yet, takes it off.
-function attached(f, id, t, open, drop) {
+// the agent wrote it before saying this, struck out when it is gone since.
+// `on`, for a file in a message: { preview(cx), system(cx), menu() }. A click shows it
+// here, in the viewer; with Cmd, or on the arrow at its end, it opens in the program
+// the system has for it, and so does a click on what the viewer can't show (a folder,
+// an archive). A right-click offers both, and more. `drop`: given for a file not sent
+// yet, takes it off.
+function attached(f, id, t, on, drop) {
   const color = f.dir ? t.muted : t[KIND.find(([end]) => end.test(f.name))?.[1] ?? "ansi5"], end = f.dir ? "dir" : /\.([^.]+)$/.exec(f.name)?.[1] ?? "file";
-  const opens = open && !f.gone && !f.dir && !CLOSED.test(f.name);
-  return h_flex().id(id).h(30).pl(5).pr(drop ? 4 : 9).gap(7).flex_none().max_w(300).items_center().rounded(8).border_1().border_color(t.border).bg(t.background).text_size(12)
-    .when(opens, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); open(cx); }))
+  const there = Boolean(on) && !f.gone;
+  return h_flex().id(id).h(30).pl(5).pr(drop || there ? 4 : 9).gap(7).flex_none().max_w(320).items_center().rounded(8).border_1().border_color(t.border).bg(t.background).text_size(12)
+    .when(there, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((e, cx) => { cx.stop_propagation(); (previewed(f) && !e.modifiers.platform ? on.preview : on.system)(cx); })
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); on.menu(); }))
     .tooltip(f.gone ? `${f.file}: not there` : `${f.file}${f.line ? `, line ${f.line}` : ""}`)
     .child(h_flex().h(20).px(4).flex_none().items_center().rounded(5).bg(tint(color, "33", t.raised)).text_size(9.5).font_bold().text_color(color).child(end.slice(0, 4).toUpperCase()))
     .child(h_flex().min_w(0)
       .when(Boolean(f.in), (el) => el.child(div().flex_none().max_w(90).truncate().text_color(t.dim).child(`${f.in}/`)))
       .child(div().min_w(0).truncate().text_color(f.gone ? t.dim : t.foreground).when(f.gone, (el) => el.line_through()).child(f.name)))
     .child(div().flex_none().text_size(11).text_color(t.dim).child(f.gone ? "gone" : f.dir ? "folder" : [f.note, f.change && changed(f.change), f.line && `line ${f.line}`, sized(f.size)].filter(Boolean).join(" · ")))
+    .when(there, (el) => el.child(h_flex().id(`${id}-system`).size(22).flex_none().items_center().justify_center().rounded(5).text_color(t.dim)
+      .hover((s) => s.bg(t.selected).text_color(t.foreground)).tooltip(f.dir ? "Open the folder" : "Open in its own program (Cmd-click)")
+      .on_click((_e, cx) => { cx.stop_propagation(); on.system(cx); }).child(svg("mods/chat-group/open.svg").size(11))))
     .when(Boolean(drop), (el) => el.child(iconButton(`${id}-drop`, "x", "Don't attach", t, drop)));
 }
 
@@ -168,12 +179,12 @@ const changed = ([put, taken]) => [put && `+${put}`, taken && `−${taken}`].fil
 
 // The files of a message, under its text; over several the agent wrote, what that came
 // to. `all`: more than a few are all shown.
-// `on`: { open(file, cx), more(cx) }.
+// `on`: { open(file) (in the viewer), system(file) (in its own program), menu(file), more(cx) }.
 const FEW = 4;
 export const attachments = (files, key, t, all, on) => h_flex().gap(6).flex_wrap().items_center()
   .when(files.filter((f) => f.change).length > 1, (el) => el.child(div().flex_none().text_size(11.5).text_color(t.muted)
     .child(`${files.filter((f) => f.change).length} files changed ${changed(files.reduce(([put, taken], f) => [put + (f.change?.[0] ?? 0), taken + (f.change?.[1] ?? 0)], [0, 0]))}`)))
-  .children((all ? files : files.slice(0, FEW)).map((f, i) => attached(f, `file-${key}-${i}`, t, (cx) => on.open(f, cx))))
+  .children((all ? files : files.slice(0, FEW)).map((f, i) => attached(f, `file-${key}-${i}`, t, { preview: () => on.open(f), system: () => on.system(f), menu: () => on.menu(f) })))
   .when(files.length > FEW, (el) => el.child(act(`files-${key}`, all ? "Show fewer" : `${files.length - FEW} more`, t, on.more).text_size(11.5).text_color(t.accent)));
 
 // What a reply answers, in its author's color: one line of it.

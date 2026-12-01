@@ -34,6 +34,19 @@ async function folder(file, mtime) {
 
 const made = async (dir, at, start) => (await readdir(at)).filter((name) => name.startsWith(start)).sort().map((name) => `${dir}/${name}`);
 
+// How tall each picture is for its width (1 where that can't be told: an SVG). Herdr
+// gives an image the room of its own pixels unless told its size, so a picture drawn
+// smaller would leave the rest of that room empty: the viewer sizes each by this.
+export async function shapes(paths) {
+  if (!paths.length) return [];
+  const told = await exec("file", paths.map((path) => `${appHome()}/${path}`)).catch(() => null);
+  const lines = told && !told.code ? told.stdout.trim().split("\n") : [];
+  return paths.map((_path, i) => {
+    const size = /(\d+) ?x ?(\d+)/.exec((lines[i] ?? "").replace(/^[^:]*:/, ""));
+    return size ? Number(size[2]) / Number(size[1]) : 1;
+  });
+}
+
 // Throws away the pictures of files not looked at for some days.
 export const prune = () => exec("find", [`${appHome()}/${CACHE}`, "-mindepth", "1", "-maxdepth", "1", "-mtime", `+${DAYS}`, "-exec", "rm", "-rf", "{}", "+"]).catch(() => {});
 

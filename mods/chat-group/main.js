@@ -16,7 +16,7 @@ import { next } from "./events.js";
 import { tagged, untagged, completions, completed, quoting, quoted, attaching, detached } from "./address.js";
 import { ask, choose, press } from "./question.js";
 import { shown, members, unmute, countUnread, mail } from "./state.js";
-import { iconButton, attaching as attachedNow, finder, textButton, dayOf, daySeparator, unreadLine, answer, mine, attachments, question, attention, mutedMember, replying, recipient, tagChoice, jump, activity, moved } from "./look.js";
+import { iconButton, attaching as attachedNow, finder, previewed, textButton, dayOf, daySeparator, unreadLine, answer, mine, attachments, question, attention, mutedMember, replying, recipient, tagChoice, jump, activity, moved } from "./look.js";
 
 const POLL = 4000; // ms between looks at the logs by the clock: herdr-core's events say at once when to look
 const PAGE = 30; // messages on screen: the latest ones, and as many more each time earlier ones are asked for
@@ -35,6 +35,10 @@ const UNREAD_SCREEN = { about: "", text: [], options: [], cursor: -1 }; // a que
 
 // Why the feed is empty while tools/relay, which reads the logs, can't be run.
 const EMPTY = { building: "Building the log reader (tools/relay), once…", broken: "The log reader can't be built: tools/bin/relay.log says why." };
+
+// The program the system opens a file or a folder with, as exec takes it.
+const mac = () => window()?.platform === "macos";
+const opener = (file) => (mac() ? ["open", [file]] : window()?.platform === "windows" ? ["cmd", ["/c", "start", "", file]] : ["xdg-open", [file]]);
 
 // What the view keeps of one group, across leaving it and coming back.
 const kept = () => ({
@@ -546,9 +550,20 @@ export default class ChatGroup extends View {
     // The files a message comes with, drawn under it; they join the ones the viewer goes through.
     const attached = (m, member) => {
       const files = this.files.of(m, member?.folder, now).map((f) => ({ ...f, by: m.who === "you" ? "you" : member.name, color: m.who === "you" ? null : member.color }));
-      shown.push(...files.filter((f) => !f.gone));
+      shown.push(...files.filter(previewed));
       return files.length ? attachments(files, m.key, t, this.unfolded.has(m.key), {
         open: (f) => this.view(shown, f),
+        system: (f) => exec(...opener(f.file)).catch(() => {}),
+        // Here, there, where it is, and its path.
+        menu: (f) => {
+          const items = [
+            previewed(f) && { label: "Preview here", icon: "file-text", steps: [["put", "chats.file", { files: [{ file: f.file, line: f.line, note: f.note, by: f.by, color: f.color }], at: 0 }], ["open", { mod: "chat-file", kind: "window", key: "chat-file", width: 0.62, height: 0.86 }]] },
+            { label: f.dir ? "Open the folder" : "Open in its own program", icon: "monitor", steps: [["exec", ...opener(f.file)]] },
+            mac() && { label: "Reveal in Finder", icon: "folder", steps: [["exec", "open", ["-R", f.file]]] },
+            { label: "Copy path", icon: "files", steps: [["copy", f.file]] },
+          ].filter(Boolean);
+          openOverlay({ mod: "chat-menu", kind: "popup", width: 230, height: 10 + items.length * 31, props: { items } });
+        },
         more: (cx) => { if (!this.unfolded.delete(m.key)) this.unfolded.add(m.key); cx.notify(); },
       }) : null;
     };
