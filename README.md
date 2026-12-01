@@ -323,7 +323,7 @@ the search in what was said and Resume work as for a local agent. What doesn't:
 - it can't be continued in another harness;
 - the first copy of a long session takes its last 4 MB only, so what was said long ago
   isn't in the conversation;
-- its conversation follows about three seconds behind.
+- its conversation follows a few seconds behind.
 
 This was tried over ssh against a Docker container standing for the machine, with a
 stand-in for the agent that answers what is typed to it (`demo/remote`):

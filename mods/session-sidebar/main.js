@@ -12,6 +12,7 @@ import { settle, toggle, gather, show, showProject, crew, remove, rename, groupT
 import { chatRow, waitingRow, groupRow, projectHeader, archiveShelf, railProject, railChat, railButton, pill } from "./rows.js";
 import { startChat, memberCard, groupMenu } from "./menus.js";
 import { Pulse } from "./pulse.js";
+import { next } from "./events.js";
 import { Mirror } from "./mirror.js";
 import { remember, resume, rename as nameAgent } from "./agents.js";
 import { Handoffs, moving } from "./handoff.js";
@@ -22,6 +23,7 @@ const CURRENT = "chats.current"; // what is on screen, for the bar over the work
 const FIND = "chats.find"; // { chat, words }: the words a chat was found by, for its conversation to go to
 const MIN_WORDS = 3; // characters before what was said is looked through
 const TYPED = 350; // ms the typing rests before that
+const SLOWLY = 10000; // ms between looks by the clock at what the events tell at once
 const HOVER = 350; // ms the pointer rests on a group's member before its card shows
 const INFO = "chats.info"; // terminal -> { title, project, preview }
 
@@ -67,7 +69,21 @@ export default class Chats extends View {
     if (checking()) return;
     this.group = null; // unknown: the first render says
     this.feed.refresh(cx);
-    cx.timer.every(2000, (cx) => { this.feed.refresh(cx); this.mirror.refresh(cx, this.chats, Date.now()); this.carry(cx); });
+    // What follows an agent's change of state: its last word, a copy of its log, the
+    // message that waited for it. Told by herdr-core's events as they happen; by the
+    // clock too, slowly, for what is missed between two waits.
+    const follow = (cx) => { this.feed.refresh(cx); this.mirror.refresh(cx, this.chats, Date.now()); this.carry(cx); };
+    cx.timer.every(SLOWLY, follow);
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const changes = await next();
+        // The tool that follows the events is being built, or can't be: asked again in a while.
+        if (!changes) { await new Promise((resume) => cx.timer.after(SLOWLY, resume)); continue; }
+        for (const change of changes) this.pulse.hear(change.terminal, change.at);
+        follow(cx);
+        if (changes.length) cx.notify();
+      }
+    });
     cx.timer.every(60000, (cx) => { if (window()?.visible) cx.notify(); });
     // A command that fails must not end the keys: the next one still gets through.
     cx.spawn(async (cx) => {
@@ -225,7 +241,6 @@ export default class Chats extends View {
     this.repos.refresh(cx, spaces(), panes());
     const all = projects(this.feed, this.repos, now);
     const chats = this.chats = all.flatMap((p) => p.chats);
-    this.pulse.refresh(cx, chats, now);
     for (const c of chats) c.quiet = this.pulse.quiet(c, now);
     this.waiting = chats.filter((c) => c.attention && !c.snoozed).sort((a, b) => a.at - b.at);
     const stored = this.groups = settle(chats, chats.find((c) => c.current));

@@ -12,6 +12,11 @@
 //!       `{ log, count, text, at }`: how many messages do, and around the words in the
 //!       latest of them.
 //!
+//!   relay events [--for MS] [--settle MS]
+//!       Waits for herdr-core to say that something changed about a terminal (up to
+//!       `--for`, 25 s), then a moment more (`--settle`, 200 ms), and gives the changes
+//!       as JSON lines `{ terminal, type, state, msg, at }`; nothing when none came.
+//!
 //!   relay attach --cwd DIR [--touched FILE]... <message>...
 //!       The files each message is about, a JSON line `[{ path, file, line, size, mtime }]`
 //!       per message. A message is JSON: `{ text, files }` (`files`: what its agent wrote
@@ -29,6 +34,7 @@
 mod attach;
 mod brief;
 mod entry;
+mod events;
 mod log;
 mod time;
 
@@ -215,7 +221,11 @@ fn main() -> ExitCode {
         Some("stat") => Args::new(args).and_then(|args| stat(&args)),
         Some("attach") => Args::new(args).and_then(|args| attach(&args)),
         Some("grep") => Args::new(args).and_then(|args| grep(&args)),
-        _ => Err("usage: relay read <log> [--from BYTES] [--tail BYTES] [--keep N] [--chars N]\n       relay brief [--name NAME] [--chars N] [--out FILE] <log>...\n       relay stat [--cwd DIR] <path>...\n       relay attach --cwd DIR [--touched FILE]... <message>...\n       relay grep <words> <log>...".into()),
+        Some("events") => Args::new(args).and_then(|args| {
+            let ms = |flag, otherwise| args.number(flag).map(|given| std::time::Duration::from_millis(given.unwrap_or(otherwise)));
+            events::next(ms("for", 25_000)?, ms("settle", 200)?)
+        }),
+        _ => Err("usage: relay read <log> [--from BYTES] [--tail BYTES] [--keep N] [--chars N]\n       relay brief [--name NAME] [--chars N] [--out FILE] <log>...\n       relay stat [--cwd DIR] <path>...\n       relay attach --cwd DIR [--touched FILE]... <message>...\n       relay grep <words> <log>...\n       relay events [--for MS] [--settle MS]".into()),
     };
     match done {
         // A reader that went away (a closed pipe) is no failure.

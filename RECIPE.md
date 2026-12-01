@@ -95,8 +95,9 @@ picture); text is Geist 13px, 12px for second lines.
 - Herdr draws images only from its own folder: the viewer copies them to `data/`.
 - `agent.focus` goes to the agent's tab; a terminal beside a conversation is a window
   overlay with a terminal block instead.
-- A mod is told an agent's status only when it changes: what it reports meanwhile is
-  asked for with `hc get`.
+- A mod is told an agent's status only when it changes. What it reports meanwhile comes
+  from `hc events`, which a mod can't follow itself: a tool waits for the next event
+  and ends, and the mod runs it again.
 - Saving several files of a mod in a burst can leave an old version running: save
   one of them again.
 - Made and used on macOS. Linux is written for and was never run; Windows has no
