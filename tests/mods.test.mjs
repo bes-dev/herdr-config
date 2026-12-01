@@ -65,3 +65,8 @@ test("what a file is shown as", () => {
   assert.equal(kinds.table('name,note\nalder,"says ""ok"", twice"\nwren,a|b\n', "t.csv"), '| name | note |\n| --- | --- |\n| alder | says "ok", twice |\n| wren | a\\|b |');
   assert.equal(kinds.table("a\tb\n1\t2", "t.tsv"), "| a | b |\n| --- | --- |\n| 1 | 2 |");
 });
+
+test("a message sent on is its quote alone", () => {
+  const sent = address.quoting("alder", "the answer").trim();
+  assert.deepEqual(address.unquoted(sent), { quote: "alder: the answer", body: "" });
+});

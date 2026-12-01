@@ -20,9 +20,12 @@ function age(at, now) {
 }
 
 // Needs a reply, or said something you haven't read; a clock while snoozed.
+// Unread, it says how many messages when that is more than one.
 const dot = (c, t) => c.snoozed
   ? svg(icon("clock")).size(11).flex_none().text_color(t.dim)
-  : div().size(8).rounded_full().flex_none().bg(c.status === "blocked" ? t.blocked : t.done);
+  : c.news > 1 && c.status !== "blocked"
+    ? div().flex_none().px(5).rounded_full().bg(t.done).text_size(10.5).font_semibold().text_color("#ffffff").child(c.news > 99 ? "99+" : String(c.news))
+    : div().size(8).rounded_full().flex_none().bg(c.status === "blocked" ? t.blocked : t.done);
 
 const when = (c, t, now) => c.status === "working"
   ? svg(icon("spinner")).size(12).flex_none().text_color(t.working).spin(900)

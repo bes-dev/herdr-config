@@ -17,8 +17,11 @@ function find(node, id) {
   return null;
 }
 
+const TIGHT = 760; // px under which the bar keeps to what matters: icons for the panels, the title before the rest
+
 export default class ChatHeader extends View {
   render() {
+    const tight = (this.size?.width ?? Infinity) / settings().zoom < TIGHT;
     const t = theme();
     const stop = (_e, cx) => cx.stop_propagation();
     const space = spaces().find((s) => s.active);
@@ -44,17 +47,17 @@ export default class ChatHeader extends View {
         .on_click(() => {
           if (on) run("layout.hide", { id: "panel" });
           else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
-        }).child(svg(icon).size(14)).child(label);
+        }).child(svg(icon).size(14)).when(!tight, (el) => el.child(label)).when(tight, (el) => el.tooltip(label));
     };
-    return h_flex().id("chat-header").size_full().min_w(0).pr(10).pl(lights)
+    return h_flex().id("chat-header").on_size_change((size, cx) => { this.size = size; cx.notify(); }).size_full().min_w(0).pr(10).pl(lights)
       .gap(8).items_center().bg(t.chrome).border_b(1).border_color(t.border).text_size(13)
       .when(Boolean(agent), (el) => el.child(h_flex().size(18).flex_none().items_center().justify_center().rounded(5)
         .bg(/^#[0-9a-f]{6}$/i.test(color) ? `${color}33` : t.raised).text_size(11).font_bold().text_color(color).child([...agent.name][0].toUpperCase())))
       .when(Boolean(program?.icon), (el) => el.child(program.tint ? svg(program.icon).size(15).flex_none().text_color(t.muted) : image(program.icon).size(15).flex_none()))
-      .child(div().id("chat-title").min_w(0).truncate().font_semibold().text_color(t.foreground)
+      .child(div().id("chat-title").min_w(tight ? 90 : 0).truncate().font_semibold().text_color(t.foreground)
         .on_mouse_down("left", (e) => { if (e.click_count === 2 && !chat?.group) run("tab.rename", { id: tab?.id }); })
         .child(chat?.title ?? ""))
-      .when(Boolean(agent), (el) => el.child(div().flex_none().text_size(12).font_semibold().text_color(color).child(agent.name)))
+      .when(Boolean(agent) && !tight, (el) => el.child(div().flex_none().max_w(140).truncate().text_size(12).font_semibold().text_color(color).child(agent.name)))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted)
         .child([chat?.project !== agent?.name && chat?.project, !chat?.group && lead?.branch, chat?.machine && `on ${chat.machine}`].filter(Boolean).join(" · ")))
       // An agent's chat is read as a conversation or worked in as its terminal.

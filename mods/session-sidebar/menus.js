@@ -72,6 +72,8 @@ export function groupMenu(id, group) {
   show([
     { label: group.pinned ? "Unpin" : "Pin", icon: group.pinned ? "pin-off" : "pin", steps: [["set", GROUPS, id, { ...group, pinned: !group.pinned }]] },
     { label: "Rename", icon: "square-pen", steps: [["run", `session-sidebar.rename-${id}`]] },
+    // Of the group on screen: what is read there.
+    shared(SHOWN) === id && { label: "Export as Markdown", icon: "file-text", steps: [["run", "chat-group.export"]] },
     { label: "Delete group", icon: "x", divider: true, steps: [["set", GROUPS, id, null]] },
   ]);
 }

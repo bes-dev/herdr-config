@@ -19,6 +19,11 @@ export default class ChatToast extends View {
     const chat = (shared("chats.info") ?? {})[terminal];
     const blocked = agent?.status === "blocked" || p.level === "error";
     const close = () => closeOverlay(p.overlay);
+    // Do not disturb (the sidebar's bell): a notification about an agent isn't shown.
+    if (terminal && shared("chats.hush")) {
+      close();
+      return div();
+    }
     const button = (id, icon, label, action) => h_flex().id(id).size(20).flex_none().items_center().justify_center().rounded(5).text_color(t.dim)
       .cursor_pointer().hover((s) => s.bg(t.selected).text_color(t.foreground)).tooltip(label)
       .on_click((_e, cx) => { cx.stop_propagation(); action(); close(); })

@@ -83,6 +83,12 @@ export class Conversation {
     return sent;
   }
 
+  // Takes back a message that waits for its logs (its timeline key): it was written again.
+  drop(key) {
+    this.pending = this.pending.filter((sent) => `sent-${sent.n}` !== key);
+    this.changes++;
+  }
+
   // How far `sent` got with one recipient; its log may have it already.
   moved(sent, chat, state) {
     if (sent.to.has(chat)) sent.to.set(chat, state);

@@ -63,6 +63,8 @@ export function projects(feed, repos, now) {
           member: Boolean(agent || stopped), // an agent, running or to be woken: of its project's chat
           title: stopped?.title ?? chatTitle(tab, lead, agent?.address),
           preview: stopped ? "Stopped" : fed?.text ? (fed.who === "you" ? `You: ${fed.text}` : fed.text) : "",
+          // How many of its agent's messages came since the chat was last opened.
+          news: isUnread ? (fed?.heard ?? []).filter((at) => at > (seen[tab.id] ?? 0)).length : 0,
           unread: isUnread, attention: isUnread || tab.status === "blocked",
           snoozed: Boolean(snooze && snooze.until > now && snooze.at === at),
           archived: parked || archived.has(tab.id),

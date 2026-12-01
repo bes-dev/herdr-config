@@ -177,6 +177,15 @@ A message's files are cards under it in a group; a click opens the viewer.
   what was named in `files` also when it is gone, and says of a folder that it is one
   (`dir`). A folder, and a file the viewer has nothing to show of (archives, sound and
   film, programs, databases: `CLOSED` in `look.js`), is a card that opens nothing.
+- A picture pasted into the field (the textarea's `paste_other`: a paste with no text)
+  is written to `data/chat-pasted/<time>.png` by `tools/clipboard-image` and attached.
+- A message that failed (`state: "failed"` of a pending one) offers to be written again:
+  its text, files and recipients go back into the field and the pending one is dropped
+  (`Conversation.drop`). "Forward" sets the reply to that message with `forward: true`:
+  it goes to the members lit, not to its author, quoted as a reply is, and needs no text
+  (`unquoted` reads a message that is its quote alone).
+- `chat-group.export` (the palette, a group's menu) writes the conversation as read
+  here to `data/chat-exports/<title>-<date>.md` and opens it in the viewer.
 - What counts as a name and which file it is, is `tools/relay/src/attach.rs`, with its
   tests. A name is a word with an extension or a slash, or a known plain name
   (Makefile), outside fenced code; in backticks, quotes or a link's target it may hold
@@ -239,6 +248,18 @@ A message's files are cards under it in a group; a click opens the viewer.
 - Quiet: `session-sidebar/pulse.js` keeps when each working agent last gave a sign, from
   those events. Five minutes without one: the row says "Quiet for Nm", and so does the
   line under a conversation. It says how long, not why.
+- Unread: a chat that isn't read shows how many of its agent's messages came since it
+  was last opened (`news`: the times of the log's last 40 messages, which the feed
+  reads with the last word, against `chats.seen`), when that is more than one.
+- Do not disturb: shared `chats.hush` (the bell beside the search field). The sidebar
+  posts no system notification and `chat-toast` closes a notification about an agent
+  at once. Herdr plays its sound itself; no mod can stop that.
+- Keys in a conversation are commands the view listens for: `chat-group.jump` (Cmd-J,
+  what the jump button does) and `chat-group.reply` (Cmd-R: the reply is set to the last
+  thing an agent said). Both are in the palette too.
+- The bar over the chat (`chat-header`) knows its width (`on_size_change`, divided by
+  the zoom): under 760 px the panels are icons and the agent's name is left out, so the
+  title stays. Found at 160% zoom, where the title had gone.
 - Tests of what needs neither Herdr nor a window are in `tests/mods.test.mjs`
   (`node --test tests/mods.test.mjs`): tags, quotes, attached paths, a question read
   off a screen, a file's kind. A module is loaded with its Herdr imports cut out.
@@ -253,7 +274,8 @@ file does:
 - `session-sidebar/feed.js` looks a session up where the agent runs: `readTextFile` and
   `exec("lsof")` with `on`, that machine's home asked for once. So a process there is
   never matched with a session here.
-- Its log is read from a copy: `data/remote-logs/<machine>/<path>` (ignored by git),
+- Its log is read from a copy: `data/remote-logs/<machine>/<path>` (ignored by git; one not added to for a month is
+  thrown away),
   brought up to date by `tools/mirror <machine> <file there> <copy here>`: `hc exec
   --on` with `tail -c +N`, appended to the copy, so bytes arrive as they are; the first
   time the file's last 4 MB, with where the copy begins noted in `<copy>.from`. The
@@ -449,7 +471,8 @@ a second Herdr on a copy of the tracked files, with `HERDR_APP_HOME`, `HOME` and
 open where the harness it plays would. The logs are written by `shoot` in each
 harness's format, so the sidebar and `relay` find and read them as they do real ones.
 A group is shared state: `shoot` writes it while the demo app is down. `--keep` leaves
-the demo running. It is also the way to see a change on a clean setup: the first run
+the demo running, `--dark` takes the pictures in the dark appearance (into a folder
+of your choice: the README's are light). It is also the way to see a change on a clean setup: the first run
 found a crash that the person's own window, with its recipients picked, never reached.
 
 Two things keep its pictures whole. The demo's window is behind the person's and a

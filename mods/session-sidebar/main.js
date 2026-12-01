@@ -13,7 +13,7 @@ import { chatRow, waitingRow, groupRow, projectHeader, archiveShelf, railProject
 import { startChat, memberCard, groupMenu } from "./menus.js";
 import { Pulse } from "./pulse.js";
 import { next } from "./events.js";
-import { Mirror } from "./mirror.js";
+import { Mirror, prune } from "./mirror.js";
 import { remember, resume, rename as nameAgent } from "./agents.js";
 import { Handoffs, moving } from "./handoff.js";
 import { deliver, waiting } from "./outbox.js";
@@ -23,6 +23,7 @@ const CURRENT = "chats.current"; // what is on screen, for the bar over the work
 const FIND = "chats.find"; // { chat, words }: the words a chat was found by, for its conversation to go to
 const MIN_WORDS = 3; // characters before what was said is looked through
 const TYPED = 350; // ms the typing rests before that
+const HUSH = "chats.hush"; // do not disturb: no notifications, here or from the system
 const SLOWLY = 10000; // ms between looks by the clock at what the events tell at once
 const HOVER = 350; // ms the pointer rests on a group's member before its card shows
 const INFO = "chats.info"; // terminal -> { title, project, preview }
@@ -72,6 +73,7 @@ export default class Chats extends View {
     // What follows an agent's change of state: its last word, a copy of its log, the
     // message that waited for it. Told by herdr-core's events as they happen; by the
     // clock too, slowly, for what is missed between two waits.
+    prune();
     const follow = (cx) => { this.feed.refresh(cx); this.mirror.refresh(cx, this.chats, Date.now()); this.carry(cx); };
     cx.timer.every(SLOWLY, follow);
     cx.spawn(async (cx) => {
@@ -114,7 +116,7 @@ export default class Chats extends View {
 
   // With Herdr not in front its own notification goes unseen: the system shows one.
   announce(agent) {
-    if (window()?.active) return;
+    if (window()?.active || shared(HUSH)) return;
     const c = this.chats.find((chat) => chat.terminal === agent.address), said = this.feed.get(agent.address);
     post({
       title: c?.title ?? agent.title, terminal: agent.address, body: said?.text ?? "",
@@ -335,6 +337,11 @@ export default class Chats extends View {
           .on_key_down((e) => { if (e.key === "escape") { this.search.set_value(""); this.search.blur(); } })
           .child(svg("mods/workspace-chrome/search.svg").size(13).flex_none())
           .child(Input.new(this.search).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
+        // Do not disturb: agents that finish or ask are still marked in the list.
+        .child(div().id("hush").size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(shared(HUSH) ? t.blocked : t.muted)
+          .tooltip(shared(HUSH) ? "Notifications are off. Click to turn them on (Herdr's sound is in its Settings → Alerts)" : "Turn notifications off")
+          .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => setShared(HUSH, !shared(HUSH)))
+          .child(svg(`mods/session-sidebar/${shared(HUSH) ? "bell-off" : "bell"}.svg`).size(14)))
         .child(div().id("project-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).tooltip("New project")
           .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => run("space.new"))
           .child(svg("mods/workspace-chrome/plus.svg").size(14))))

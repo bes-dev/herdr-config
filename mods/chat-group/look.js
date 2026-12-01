@@ -113,7 +113,8 @@ const avatar = (member, t) => h_flex().relative().size(28).flex_none().items_cen
 // An agent's message, on the left in its color. `first`: of its run, so under its
 // icon and name. `whole`: a long one is shown whole; `lit`: it was just jumped to;
 // `copied`: its text was just copied. `on`: { reply, visit (to its chat's terminal),
-// copy, fold (a long one: cut it, or show it whole again), select } (select: what of its text is selected).
+// copy, fold (a long one: cut it, or show it whole again), select, forward } (select: what
+// of its text is selected; forward: given where there is another member to send it to).
 // `files`: what it comes with, as attachments() draws it; none without any. `sought`: the words looked for.
 export function answer(m, t, { first, whole, lit, copied, files, sought }, on) {
   const color = t[m.member.color];
@@ -129,6 +130,7 @@ export function answer(m, t, { first, whole, lit, copied, files, sought }, on) {
         .child(time(m.at))
         .child(act(`copy-${m.key}`, copied ? "Copied" : "Copy", t, on.copy))
         .child(act(`visit-${m.key}`, "Terminal", t, on.visit))
+        .when(Boolean(on.forward), (el) => el.child(act(`forward-${m.key}`, "Forward", t, on.forward)))
         .child(act(`reply-${m.key}`, "Reply", t, on.reply))));
 }
 
@@ -185,7 +187,8 @@ const replied = ({ author, text: said }, t) => h_flex().min_w(0).gap(6).pl(8).bo
 // it went to, when that is one.
 // `files`: the files attached to it and the ones it names, as attachments() draws them;
 // none without any. `m.body`: its text without the attached paths. `sought`: the words looked for.
-export function mine(m, t, first, quote, origin, visit, files, sought) {
+// `retry`: given for one that didn't get through: puts it back in the field.
+export function mine(m, t, first, quote, origin, visit, files, sought, retry) {
   return h_flex().w_full().justify_end().mt(first ? 14 : 3)
     .child(v_flex().min_w(0).max_w(WIDE).px(12).py(8).gap(4).rounded(10).bg(t.selected)
       .child(h_flex().gap(5).flex_wrap().text_size(12).text_color(t.dim).child("To").children(m.to.map((member) => name(member, t))))
@@ -193,6 +196,7 @@ export function mine(m, t, first, quote, origin, visit, files, sought) {
       .when(Boolean(m.body), (el) => el.child(text(m, t, true, undefined, sought)))
       .when(Boolean(files), (el) => el.child(files))
       .child(foot(t)
+        .when(Boolean(retry), (el) => el.child(act(`retry-${m.key}`, "Didn't get through · Write again", t, retry).text_color(t.blocked)).child(div().flex_1()))
         .when(m.to.length === 1, (el) => el.child(act(`visit-${m.key}`, "Terminal", t, visit)))
         .child(time(m.at))
         .child(div().text_color(m.state === "failed" ? t.blocked : m.state ? t.dim : t.accent).child(m.state ? MARK[m.state] : GOT))));
@@ -242,8 +246,9 @@ export const mutedMember = (m, unread, t, unmute) => h_flex().id(`muted-${m.id}`
   .child(m.name)
   .when(unread > 0, (el) => el.child(div().px(5).rounded_full().bg(t.done).text_size(10.5).font_semibold().text_color("#ffffff").child(String(unread))));
 
-// The message being answered, over the field.
-export const replying = (quote, t, drop) => h_flex().gap(8).items_center()
+// The message being answered, or sent on to others (`forward`), over the field.
+export const replying = (quote, t, drop, forward) => h_flex().gap(8).items_center()
+  .when(Boolean(forward), (el) => el.child(div().flex_none().text_size(12).text_color(t.dim).child("Forward")))
   .child(div().flex_1().min_w(0).child(replied(quote, t)))
   .child(iconButton("reply-drop", "x", "Don't reply", t, drop));
 

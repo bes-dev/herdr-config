@@ -3,6 +3,7 @@
 
     demo/shoot [out-dir]        (default: docs/)
     demo/shoot --keep           leave the demo running, to look around in it
+    demo/shoot --dark [out-dir] in the dark appearance, to see that everything holds there
     HERDR_BIN=/path/to/herdr demo/shoot    where Herdr isn't in /Applications
 
 Nothing of the person's is shown or touched: a second Herdr runs on a copy of the
@@ -17,8 +18,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-KEEP = "--keep" in sys.argv
-OUT = Path(next((arg for arg in sys.argv[1:] if arg != "--keep"), REPO / "docs")).resolve()
+KEEP, DARK = "--keep" in sys.argv, "--dark" in sys.argv
+OUT = Path(next((arg for arg in sys.argv[1:] if not arg.startswith("--")), REPO / "docs")).resolve()
 ROOT = Path("/tmp/herdr-demo").resolve()  # as a shell there names it: Claude Code's log path is made from it
 APP, HOME = ROOT / "app", ROOT / "home"
 HERDR = os.environ.get("HERDR_BIN", "/Applications/Herdr.app/Contents/MacOS/Herdr")  # the app itself: elsewhere, say where it is
@@ -166,6 +167,8 @@ def main():
     if (REPO / "update-notes.json").exists():  # which versions' news were seen: none to announce
         shutil.copy2(REPO / "update-notes.json", APP)
     (HOME / ".zshrc").write_text("PROMPT='%1~ %# '\n")  # a shell that names nobody
+    if DARK:
+        (APP / "settings.json").write_text(json.dumps(json.loads((APP / "settings.json").read_text()) | {"appearance": "dark"}))
     (APP / "shared.json").write_text(json.dumps({"layout": "session-sidebar", "frame.welcomed": True, "workspace.panels": ["files", "changes"]}))
 
     start()
