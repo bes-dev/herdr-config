@@ -151,7 +151,8 @@ outside this folder (`CARGO_TARGET_DIR`).
   `relay stat [--cwd DIR] <path>...` says of each path whether it is a file, where and
   how big ({ path, file, size, mtime }, else { path }). `relay attach --cwd DIR
   [--touched FILE]... <message>...` gives the files each message ({ text, files } as
-  JSON) is about: see Files. `relay brief <log>...`
+  JSON) is about: see Files. `relay grep <words> <log>...` finds the logs that say the
+  words. `relay events` waits for herdr-core's next events: see Events. `relay brief <log>...`
   condenses an agent's sessions: the person's requests and the agent's closing answer
   to each, the latest three whole, older ones cut short while they fit, then the files
   the agent changed. Both mods read logs through it: the group view (`transcript.js`)
@@ -224,10 +225,20 @@ A message's files are cards under it in a group; a click opens the viewer.
   hands the words on in shared `chats.find` ({ chat, words }). In a conversation `chat-group.find`
   (`cmd-f`, the button beside the field) brings up a field over the feed: the messages
   that have the words, Enter to the one before, `TextView.highlight_range` on them.
-- Quiet: `session-sidebar/pulse.js` asks `hc get` every 30 s for the working agents'
-  `status_ms` (when they last reported what they are at; `terminals()` only tells it
-  when the state changes). Five minutes without a sign: the row says "Quiet for Nm",
-  and so does the line under a conversation. It says how long, not why.
+- Events: herdr-core says what changes about a terminal as it happens (`hc events`: a
+  state, what the agent reports it is at, a turn), for local terminals and for those on
+  other machines. A mod can only run a program and wait for it to end, so `relay
+  events` waits for the next change, gives it with what else changes in the 200 ms
+  after, and ends; `events.js` (one in each mod that listens) calls it again. The
+  sidebar follows an agent's change at once this way (its last word, the copy of a
+  remote log, the message that waited for it), and the conversation reads a member's
+  log when that member reports. What changes between two waits is missed, so both also
+  look by the clock, slowly (10 s and 4 s): events make it prompt, the clock keeps it
+  right. A mod's own `agents()` tells a state's change but not what is reported
+  meanwhile; that is what the events add.
+- Quiet: `session-sidebar/pulse.js` keeps when each working agent last gave a sign, from
+  those events. Five minutes without one: the row says "Quiet for Nm", and so does the
+  line under a conversation. It says how long, not why.
 - Tests of what needs neither Herdr nor a window are in `tests/mods.test.mjs`
   (`node --test tests/mods.test.mjs`): tags, quotes, attached paths, a question read
   off a screen, a file's kind. A module is loaded with its Herdr imports cut out.
@@ -249,7 +260,8 @@ file does:
   session's record keeps `log` (the copy), `on` and `source`; everything that reads a
   log reads the copy and knows nothing of this.
 - `session-sidebar/mirror.js` runs it: when the agent's state changes (with the rest
-  of the feed), and every 3 s while it works (`Mirror`, on the sidebar's timer).
+  of the feed), and while it works whenever it reports (herdr-core's events reach here
+  for terminals on other machines too), three seconds apart at the least.
 - A chat on another machine carries `machine`: shown on its row, in the bar ("on box")
   and in a conversation's tag. `folder` is none for it: no file cards, no viewer.
   "Continue in …" isn't offered: the brief would have to be written there.

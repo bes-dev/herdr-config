@@ -12,12 +12,13 @@ import { Conversation } from "./conversation.js";
 import { Place } from "./place.js";
 import { draft, keep } from "./draft.js";
 import { Files } from "./files.js";
+import { next } from "./events.js";
 import { tagged, untagged, completions, completed, quoting, quoted, attaching, detached } from "./address.js";
 import { ask, choose, press } from "./question.js";
 import { shown, members, unmute, countUnread, mail } from "./state.js";
 import { iconButton, attaching as attachedNow, finder, textButton, dayOf, daySeparator, unreadLine, answer, mine, attachments, question, attention, mutedMember, replying, recipient, tagChoice, jump, activity, moved } from "./look.js";
 
-const POLL = 1500; // ms between looks at the logs
+const POLL = 4000; // ms between looks at the logs by the clock: herdr-core's events say at once when to look
 const PAGE = 30; // messages on screen: the latest ones, and as many more each time earlier ones are asked for
 const RUN = 5 * 60000; // ms of silence after which one sender's next message starts a new run
 const SAVE = 400; // ms after the last key that what is written is kept as the group's draft
@@ -69,6 +70,16 @@ export default class ChatGroup extends View {
     this.open(null);
     if (checking()) return;
     cx.timer.every(POLL, (cx) => this.read(cx));
+    // A member reported something (it went to work, took a step, finished, asks): its log
+    // has grown, or its screen changed. Listened for only while a conversation is in sight.
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const changes = shown() && window()?.visible ? await next() : null;
+        if (!changes) { await new Promise((resume) => cx.timer.after(POLL, resume)); continue; }
+        const mine = new Set(members().map((m) => m.terminal));
+        if (changes.some((change) => mine.has(change.terminal))) this.read(cx);
+      }
+    });
     // "member-<n>" (the sidebar, on a click on a member): to the last thing the group's nth member said.
     // "find" (its key, Cmd-F): the field to look through the conversation.
     cx.spawn(async (cx) => {
