@@ -37,7 +37,8 @@ export const quoting = (name, text) => `${`${name}: ${text.slice(0, QUOTE)}`.spl
 
 // A sent message's leading quote ("name: text") and the rest of it.
 export function unquoted(text) {
-  const lines = text.split("\n"), end = lines.findIndex((line) => !line.startsWith(">"));
+  // A message that is its quote alone was sent on with no word added.
+  const lines = text.split("\n"), first = lines.findIndex((line) => !line.startsWith(">")), end = first < 0 ? lines.length : first;
   if (end < 1) return { body: text };
   return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), body: lines.slice(end).join("\n").trim() };
 }

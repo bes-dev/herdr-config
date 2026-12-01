@@ -7,7 +7,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, InputState, Input } from "gpui-base";
-import { agents, terminals, hc, notify, theme, window, checking, nextCommand, openOverlay, closeOverlay, shared, setShared, pickFiles, pickFolder } from "herdr";
+import { agents, terminals, hc, notify, theme, window, checking, nextCommand, openOverlay, closeOverlay, shared, setShared, pickFiles, pickFolder, exec, appHome, writeTextFile } from "herdr";
 import { Conversation } from "./conversation.js";
 import { Place } from "./place.js";
 import { draft, keep } from "./draft.js";
@@ -54,6 +54,13 @@ export default class ChatGroup extends View {
     this.input.set_auto_grow(1, 10); // rows: the field grows with what is typed, then scrolls
     this.input.on("change", (_e, cx) => this.typing(cx));
     this.input.on("submit", (e, cx) => { this.enter(e.shift, cx); cx.notify(); });
+    // A paste that is no text: the picture on the clipboard is kept as a file and attached.
+    this.input.on("paste_other", (_e, cx) => cx.spawn(async (cx) => {
+      const file = `${appHome()}/data/chat-pasted/${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+      const kept = await exec(`${appHome()}/tools/clipboard-image`, [file]).catch(() => ({ code: 1 }));
+      if (kept.code) notify({ title: "Nothing to paste", body: "The clipboard holds neither text nor a picture that can be read here.", level: "warning" });
+      else this.attach([file], cx);
+    }));
     this.changed = this.entered = this.picked = 0; // when the field's text last changed, Enter was last reported, a tag was last taken
     this.groups = new Map(); // group -> what is kept of it
     this.files = new Files(); // what the messages come with
@@ -82,11 +89,16 @@ export default class ChatGroup extends View {
     });
     // "member-<n>" (the sidebar, on a click on a member): to the last thing the group's nth member said.
     // "find" (its key, Cmd-F): the field to look through the conversation.
+    // "export" (the palette, a group's menu): the conversation as a Markdown file.
+    // "jump" (Cmd-J): to the new messages, then to the end. "reply" (Cmd-R): answer the last thing an agent said.
     cx.spawn(async (cx) => {
       for (;;) {
         const name = await nextCommand(), member = /member-(\d+)$/.exec(name);
         if (member) this.last(this.members()[member[1]], cx);
         if (/(^|\.)find$/.test(name)) this.find(this.seek.value(), cx);
+        if (/(^|\.)export$/.test(name)) this.export(cx);
+        if (/(^|\.)jump$/.test(name) && shown()) this.down(cx);
+        if (/(^|\.)reply$/.test(name) && shown()) this.answerLast(cx);
       }
     });
   }
@@ -100,7 +112,7 @@ export default class ChatGroup extends View {
     this.place.use(this.g);
     const written = group ? draft(group) : {};
     this.to = new Set(written.to ?? []); // the chats the next message goes to
-    this.reply = written.reply ?? null; // the message being answered: { member, name, text }
+    this.reply = written.reply ?? null; // the message being answered, or sent on to others: { member, name, text, forward }
     this.attached = written.files ?? []; // the files and folders attached to what is being written: their paths
     this.suggest = []; // the tags that complete what is being typed
     this.choice = 0; // the one of them Enter takes
@@ -137,6 +149,27 @@ export default class ChatGroup extends View {
   // Keeps what is being written as the group's draft.
   keep() {
     if (this.group) keep(this.group, { text: this.input.value(), reply: this.reply, to: [...this.to], files: this.attached });
+  }
+
+  // The conversation as it is read here, as a Markdown file kept under data/chat-exports
+  // and shown in the viewer, from where it can be opened or revealed.
+  export(cx) {
+    const said = (this.said ?? []).filter((m) => m.who !== "note"), title = shared("chats.current")?.title ?? "Conversation";
+    if (!said.length) return notify({ title: "Nothing to export", body: "This conversation has no messages yet.", level: "warning" });
+    const when = (at) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
+    const text = [`# ${title}`, "", ...said.flatMap((m) => {
+      const own = m.who === "you" && detached(m.body), files = own ? own.paths : m.files ?? [];
+      return [`**${m.who === "you" ? `You → ${m.to.map((x) => x.name).join(", ")}` : m.member.name}** · ${when(m.at)} UTC`, "",
+        ...(m.quote ? [m.quote.split("\n").map((line) => `> ${line}`).join("\n"), ""] : []),
+        own ? own.text : m.body, "", ...(files.length ? [...files.map((file) => `- \`${file}\``), ""] : [])];
+    })].join("\n");
+    const file = `${appHome()}/data/chat-exports/${title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "conversation"}-${new Date().toISOString().slice(0, 10)}.md`;
+    cx.spawn(async () => {
+      await exec("mkdir", ["-p", `${appHome()}/data/chat-exports`]);
+      await writeTextFile(file, text, null);
+      const exported = { file, line: null };
+      this.view([exported], exported);
+    });
   }
 
   // Looks through the conversation: the field comes up with `words` in it.
@@ -324,13 +357,15 @@ export default class ChatGroup extends View {
   // else the lit ones, else the one heard from last.
   recipients(ms, text) {
     const live = this.heard(ms);
-    const author = live.filter((m) => m.id === this.reply?.member), lit = live.filter((m) => this.to.has(m.id));
+    // A message sent on goes to the ones lit, never back to its author.
+    const author = this.reply?.forward ? [] : live.filter((m) => m.id === this.reply?.member), lit = live.filter((m) => this.to.has(m.id));
     return tagged(live, text) ?? (author.length ? author : lit.length ? lit : this.speakers(ms).slice(0, 1));
   }
 
   send(cx) {
     const g = this.g, ms = this.members(), raw = this.input.value(), to = this.recipients(ms, raw), body = attaching(untagged(ms, raw), this.attached), reply = this.reply;
-    if (!body || !to.length) return;
+    // A message sent on needs no word of the person's own.
+    if ((!body && !reply?.forward) || !to.length) return;
     // An agent whose screen holds a menu takes no message before its answer: typed in,
     // it would answer the question. One that waits with no choice to make (for a limit
     // to pass, for anything typed) is written to like any other: that is what it waits for.
@@ -347,7 +382,7 @@ export default class ChatGroup extends View {
       }
       // An agent knows its own last answer; any other message is sent along.
       const own = reply?.member === m.id && talk.lastAnswer(m.id) === reply.text;
-      const text = (reply && !own ? quoting(reply.name, reply.text) : "") + body;
+      const text = ((reply && !own ? quoting(reply.name, reply.text) : "") + body).trim();
       const failed = (why) => {
         talk.moved(sent, m.id, "failed");
         notify({ title: `${m.name} didn't get the message`, body: why, level: "error" });
@@ -453,6 +488,16 @@ export default class ChatGroup extends View {
     }
   }
 
+  // Sets the reply to the last message an agent said, as a click on its Reply would.
+  answerLast(cx) {
+    const last = [...(this.said ?? [])].reverse().find((m) => m.who === "agent");
+    if (!last) return;
+    this.reply = { member: last.member.id, name: last.member.name, text: last.body };
+    this.keep();
+    this.input.focus();
+    cx.notify();
+  }
+
   // The jump button: to the first unread message, and from there (or with nothing unread) to the end.
   down(cx) {
     const marker = this.g.marker;
@@ -525,7 +570,16 @@ export default class ChatGroup extends View {
       // What the person attached is drawn as files, not as the paths that were sent.
       const own = m.who === "you" && detached(m.body);
       items.push(m.who === "you" ? mine({ ...m, body: own.text }, t, first, quote, (_e, cx) => this.origin(m, quote, cx), () => this.visit(m.to[0]),
-        attached({ key: m.key, who: "you", body: own.text, files: own.paths }, m.to[0]), sought)
+        attached({ key: m.key, who: "you", body: own.text, files: own.paths }, m.to[0]), sought,
+        // One that didn't get through goes back into the field, with its files and who it was for.
+        m.state === "failed" && ((_e, cx) => {
+          this.write(own.text, "");
+          this.attached = own.paths;
+          this.to = new Set(m.to.map((x) => x.id));
+          g.talk.drop(m.key);
+          this.keep();
+          cx.notify();
+        }))
         : answer(m, t, { first, whole: g.whole.has(m.key), lit: this.lit === m.key, copied: this.copied === m.key, files: attached(m, m.member), sought }, {
           // The answer quotes what of the message is selected, else all of it.
           reply: (cx) => {
@@ -536,6 +590,14 @@ export default class ChatGroup extends View {
             cx.notify();
           },
           visit: () => this.visit(m.member),
+          // To the other members, quoted: the one to write to can then be picked.
+          forward: ms.length > 1 && ((cx) => {
+            this.reply = { member: m.member.id, name: m.member.name, text: m.body, forward: true };
+            this.to = new Set(this.heard(ms).filter((x) => x.id !== m.member.id).slice(0, 1).map((x) => x.id));
+            this.keep();
+            this.input.focus();
+            cx.notify();
+          }),
           copy: (cx) => {
             cx.write_to_clipboard(m.body);
             this.copied = m.key;
@@ -640,7 +702,7 @@ export default class ChatGroup extends View {
       })
       // Files and folders dropped on the field are attached.
       .on_drop((e, cx) => this.attach(e.paths, cx))
-      .when(Boolean(this.reply), (el) => el.child(replying({ author: ms.find((m) => m.id === this.reply.member), text: this.reply.text }, t, drop)))
+      .when(Boolean(this.reply), (el) => el.child(replying({ author: ms.find((m) => m.id === this.reply.member), text: this.reply.text }, t, drop, this.reply.forward)))
       .when(offered > 0, (el) => el.child(h_flex().gap(6).items_center().text_size(12).text_color(t.dim)
         .children(this.suggest.map((handle, i) => tagChoice(handle, ms.find((m) => m.handle === handle), i === this.choice, t, (_e, cx) => { this.pick(handle); cx.notify(); })))
         .child("↑ ↓ · Enter")))

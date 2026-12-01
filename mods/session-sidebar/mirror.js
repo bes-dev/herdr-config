@@ -9,6 +9,9 @@ const EVERY = 3000; // ms between rounds for a working agent's log
 // Where the copy of `source` on machine `on` is kept here.
 export const copyOf = (on, source) => `${appHome()}/data/remote-logs/${on}/${source.replace(/[^\w.-]+/g, "_")}`;
 
+// Throws away the copies nothing was added to for a month: their sessions are over.
+export const prune = () => exec("find", [`${appHome()}/data/remote-logs`, "-type", "f", "-mtime", "+30", "-delete"]).catch(() => {});
+
 // Brings that copy up to date.
 export const sync = (on, source) => exec(`${appHome()}/tools/mirror`, [on, source, copyOf(on, source)], { timeout: 60000 });
 

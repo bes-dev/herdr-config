@@ -18,7 +18,8 @@ The screenshots show made-up projects: `demo/shoot` takes them (see Working on i
 **Chats in the sidebar.** A project is a Herdr space, a chat is a tab with one
 agent. Each chat shows its title, the last message (yours start with "You:"), when
 it last changed, a spinner while the agent works (and "Quiet for 7m" once it gave no sign for five
-minutes) and a dot when it needs you.
+minutes) and a dot when it needs you, with the number of messages you haven't read
+when there are several.
 
 ![Projects and their chats in the sidebar, one chat on screen](docs/chats.png)
 
@@ -28,7 +29,10 @@ count is on the Dock icon.
 
 **Notifications.** Inside Herdr a notification names the chat and quotes the last
 message, or the question when the agent waits. With Herdr in the background the
-same goes out as a system notification; on macOS a click on it opens the chat.
+same goes out as a system notification; on macOS a click on it opens the chat. The
+bell beside the search field turns both off (do not disturb): agents that finish or
+ask are still marked in the list. Herdr's own sound is not a mod's to silence: it is
+in Herdr's Settings → Alerts.
 
 **New chat.** A project's `+` opens a dialog: pick the agent, type the first
 message, Enter. A project's menu can also start the chat in a git worktree, so
@@ -90,6 +94,12 @@ beside the conversation.
 
 ![One agent's chat read as a conversation](docs/talk.png)
 
+**Forwarding, writing again, exporting.** "Forward" under an agent's message sends it
+on to another member, quoted, with or without a word of your own. A message that
+didn't get through says so and goes back into the field on a click, with its files and
+who it was for. "Export this conversation as Markdown" (the command palette, a group's
+menu) writes what you read to a file and shows it in the viewer.
+
 **Finding things.** The sidebar's search finds a chat by its title, its agent or its
 project, and by anything said in it: such a chat shows the words where they were said
 and opens as a conversation at them. `cmd-f` in a conversation looks through it: what
@@ -106,8 +116,8 @@ alike is left out rather than guessed. A card shows the file's kind, folder, nam
 size; a file that is gone since stays, struck out.
 
 You attach files the same way: `+` beside the field opens the system's picker (several
-files at once), the button next to it picks a folder, and whatever you drop on the
-field is attached. What is attached waits over the field, each with an ✕, and is kept
+files at once), the button next to it picks a folder, whatever you drop on the field
+is attached, and so is a picture pasted into it (a screenshot on the clipboard). What is attached waits over the field, each with an ✕, and is kept
 with the draft. The agents are sent the paths; you see the files. Anything can be
 attached: a folder, an archive or a film is named on its card and opens nothing.
 
@@ -155,6 +165,8 @@ chat unread. A chat idle and unopened for a week archives itself.
 | `cmd-shift-a` | go to the chat that has waited longest |
 | `cmd-shift-m` | an agent's chat as a conversation, or as its terminal |
 | `cmd-f` | find in the conversation (in a terminal: in the terminal) |
+| `cmd-j` | in a conversation: to the new messages, then to the end |
+| `cmd-r` | in a conversation: reply to the last thing an agent said |
 | `cmd-1` … `cmd-9` | go to an agent, in sidebar order |
 | `cmd-]` / `cmd-[` | next / previous agent |
 | `cmd-alt-1` … `cmd-alt-9` | show a group (again: back to one chat) |
@@ -244,6 +256,7 @@ freeze the machine, bring it back and remove it).
 | `tools/pdf-pages.js` | a PDF's pages as pictures, with what macOS has |
 | `tools/run` | builds a tool on first use and runs it |
 | `tools/mirror` | keeps a copy of a file on another machine up to date |
+| `tools/clipboard-image` | the picture on the clipboard as a file |
 | `tests/` | the mods' plain logic, run under node |
 | `RECIPE.md`, `preview.png` | the brief and the picture for Herdr's catalog of layouts |
 | `demo/` | takes the screenshots in `docs/` with made-up projects and stand-in agents |
@@ -278,6 +291,7 @@ its program is missing the rest goes on, and the viewer says what it would need.
 | System notifications | a helper app built with `osacompile`; a click opens the chat | `notify-send`, if installed; no click | none |
 | The count on the app's icon | yes | none | none |
 | Viewer: Markdown, code, tables, PNG/JPEG/GIF/WebP/SVG | yes | yes | no |
+| Pasting a picture into the field | AppleScript, nothing to install | `wl-paste` or `xclip` | no |
 | Viewer: PDF pages | PDFKit, nothing to install | `pdftoppm` (poppler) | no |
 | Viewer: HEIC, TIFF and other images | `sips` | no: "Open" in its own program | no |
 | Viewer: other documents (Office, …) | Quick Look | no: "Open" in its own program | no |

@@ -1,1 +1,26 @@
-{ "place": "none", "title": "Group chat" }
+{
+  "place": "none",
+  "title": "Group chat",
+  "palette": [
+    {
+      "title": "Export this conversation as Markdown",
+      "command": "chat-group.export",
+      "words": "save chat group history file"
+    },
+    {
+      "title": "Find in the conversation",
+      "command": "chat-group.find",
+      "words": "search chat group"
+    },
+    {
+      "title": "Go to the new messages",
+      "command": "chat-group.jump",
+      "words": "unread end latest conversation"
+    },
+    {
+      "title": "Reply to the last message",
+      "command": "chat-group.reply",
+      "words": "answer conversation"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import { copyOf, sync } from "./mirror.js";
 
 const AT_ONCE = 6;
 const HISTORY = "60"; // lines above the screen: a long answer starts there
+const RECENT = "40"; // messages of a log's end looked at: the last one, and how many weren't read
 const TAIL = "400000"; // bytes of a log's end: the last message, whatever the tool output after it
 
 // On screen an answer's first line carries a mark at the start of the line.
@@ -74,12 +75,12 @@ function resumeCommand(argv, resume) {
   return [...(at < 0 ? argv : [...argv.slice(0, at), ...argv.slice(at + 2)]), ...resume].map(quoted).join(" ");
 }
 
-// The last thing said in a log, as tools/relay reads it: its first line is the last
-// message, or what it says of the read when there is none.
+// The last thing said in a log, as tools/relay reads it, and when the agent's latest
+// messages were said (`heard`: to count the ones not read yet).
 async function fromLog(file) {
-  const read = await exec(`${appHome()}/tools/run`, ["relay", "read", file, "--tail", TAIL, "--keep", "1", "--chars", "2000"]);
-  const said = read.code ? null : JSON.parse(read.stdout.split("\n")[0]);
-  return said?.who ? { who: said.who, text: firstLine(said.text) } : null;
+  const read = await exec(`${appHome()}/tools/run`, ["relay", "read", file, "--tail", TAIL, "--keep", RECENT, "--chars", "2000"]);
+  const said = read.code ? [] : read.stdout.trim().split("\n").map((line) => JSON.parse(line)).filter((m) => m.who), last = said[said.length - 1];
+  return last ? { who: last.who, text: firstLine(last.text), heard: said.filter((m) => m.who === "agent" && m.at).map((m) => m.at) } : null;
 }
 
 async function look(agent) {

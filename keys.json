@@ -41,6 +41,8 @@
     "cmd-k": "session-sidebar.search",
     "cmd-shift-m": "session-sidebar.talk",
     "cmd-f": "chat-group.find",
+    "cmd-j": "chat-group.jump",
+    "cmd-r": "chat-group.reply",
     "cmd-ctrl-right": "pane.resize:right",
     "cmd-ctrl-left": "pane.resize:left",
     "cmd-ctrl-down": "pane.resize:down",
