@@ -439,3 +439,9 @@ harness's format, so the sidebar and `relay` find and read them as they do real 
 A group is shared state: `shoot` writes it while the demo app is down. `--keep` leaves
 the demo running. It is also the way to see a change on a clean setup: the first run
 found a crash that the person's own window, with its recipients picked, never reached.
+
+Two things keep its pictures whole. The demo's window is behind the person's and a
+window that isn't seen doesn't draw, so before each picture `shoot` asks for frames
+for some seconds (`settle()`): the mods find the sessions, name the agents and read
+the logs as they draw. And Herdr's own notice of an update would be in a corner of
+every picture: the demo is given `HERDR_RELEASES_URL` to nowhere, so none is offered.

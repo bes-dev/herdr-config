@@ -22,7 +22,8 @@ OUT = Path(next((arg for arg in sys.argv[1:] if arg != "--keep"), REPO / "docs")
 ROOT = Path("/tmp/herdr-demo").resolve()  # as a shell there names it: Claude Code's log path is made from it
 APP, HOME = ROOT / "app", ROOT / "home"
 HERDR = os.environ.get("HERDR_BIN", "/Applications/Herdr.app/Contents/MacOS/Herdr")  # the app itself: elsewhere, say where it is
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("HC_")} | {"HC_SESSION": "herdr-demo", "HERDR_APP_HOME": str(APP), "HOME": str(HOME)}
+# No update is offered there (its notice would be in every picture): the releases are asked of nobody.
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("HC_")} | {"HC_SESSION": "herdr-demo", "HERDR_APP_HOME": str(APP), "HOME": str(HOME), "HERDR_RELEASES_URL": "http://127.0.0.1:9"}
 NOW = datetime.now(timezone.utc)
 
 
@@ -133,6 +134,14 @@ def stop():
     time.sleep(2)
 
 
+def settle(seconds):
+    """Lets the window come to rest. A window behind others doesn't draw, and the mods do
+    their work as they draw: asking for a frame makes it draw, so frames are asked for."""
+    for _ in range(seconds * 2):
+        run("herdr-app", "shot", str(ROOT / "frame.png"))
+        time.sleep(0.5)
+
+
 def shot(name):
     OUT.mkdir(parents=True, exist_ok=True)
     run("herdr-app", "shot", str(OUT / name))
@@ -182,11 +191,11 @@ def main():
         spaces.setdefault(project, made["space"])
         tabs[key] = made["tab"]
         time.sleep(1.5)
-    time.sleep(12)  # the sidebar finds the sessions and reads what was said last
+    settle(16)  # the sidebar finds the sessions and reads what was said last
 
     # One chat on screen.
     do("tab.select", id=tabs["web"])
-    time.sleep(3)
+    settle(4)
     shot("chats.png")
 
     # A group is the person's choice, kept in shared state: written while the app is down.
@@ -201,10 +210,10 @@ def main():
         shared.update({"chats.groups": groups, "chats.group": group, "chats.file": file, **talk})
         (APP / "shared.json").write_text(json.dumps(shared))
         start()
-        time.sleep(14)  # the sidebar finds the sessions again, the group reads them
+        settle(14)  # the sidebar finds the sessions again, the group reads them
         if file:
             do("mod.open", name="chat-file")
-            time.sleep(4)
+            settle(6)
         shot(name)
     if KEEP:
         return print(f"still running: HC_SESSION=herdr-demo HERDR_APP_HOME={APP} HOME={HOME}; quit it and run `hc server stop` with those set")
