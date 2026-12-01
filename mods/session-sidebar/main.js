@@ -12,6 +12,7 @@ import { settle, toggle, gather, show, showProject, crew, remove, rename, groupT
 import { chatRow, waitingRow, groupRow, projectHeader, archiveShelf, railProject, railChat, railButton, pill } from "./rows.js";
 import { startChat, memberCard, groupMenu } from "./menus.js";
 import { Pulse } from "./pulse.js";
+import { Mirror } from "./mirror.js";
 import { remember, resume, rename as nameAgent } from "./agents.js";
 import { Handoffs, moving } from "./handoff.js";
 import { deliver, waiting } from "./outbox.js";
@@ -45,6 +46,7 @@ export default class Chats extends View {
     this.chats = [];
     this.groups = {};
     this.pulse = new Pulse(); // how long the working agents have been quiet
+    this.mirror = new Mirror(); // the logs of agents on other machines, copied here
     this.titles = new Map(); // a group -> what it is called, as last drawn
     this.waiting = [];
     this.found = [];
@@ -65,7 +67,7 @@ export default class Chats extends View {
     if (checking()) return;
     this.group = null; // unknown: the first render says
     this.feed.refresh(cx);
-    cx.timer.every(2000, (cx) => { this.feed.refresh(cx); this.carry(cx); });
+    cx.timer.every(2000, (cx) => { this.feed.refresh(cx); this.mirror.refresh(cx, this.chats, Date.now()); this.carry(cx); });
     cx.timer.every(60000, (cx) => { if (window()?.visible) cx.notify(); });
     // A command that fails must not end the keys: the next one still gets through.
     cx.spawn(async (cx) => {
@@ -185,7 +187,7 @@ export default class Chats extends View {
     // On screen: the group, in the tab's place, else the chat.
     const talk = this.groups[shared(SHOWN)], talking = talk?.chats.map((id) => chats.find((c) => c.id === id)).filter(Boolean);
     const shown = talk ? { title: groupTitle(talk, talking), project: groupDoing(talk, talking), group: true }
-      : current ? { title: current.title, project: current.home.name, name: current.name, color: current.color, agent: current.member } : null;
+      : current ? { title: current.title, project: current.home.name, name: current.name, color: current.color, agent: current.member, machine: current.machine } : null;
     if (JSON.stringify(shown) !== JSON.stringify(shared(CURRENT) ?? null)) setShared(CURRENT, shown);
     const named = shown && (shown.group ? shown.title : `${shown.title} — ${shown.project}`);
     if (named !== this.named) setWindowTitle(this.named = named);

@@ -30,7 +30,7 @@ export const startChat = (space) => openOverlay(newChat(space));
 // A window: it takes neither the keyboard nor a click elsewhere. `name`: the agent's.
 export function memberCard(c, name, at) {
   const folder = panes().find((p) => p.terminal === c.terminal)?.cwd?.replace(home(), "~");
-  const facts = [["Agent", c.program?.name], ["Project", c.home.name], ["Branch", c.branch ?? c.space.branch], ["Folder", folder], ["Said", c.preview]];
+  const facts = [["Agent", c.program?.name], ["Project", c.home.name], ["Machine", c.machine], ["Branch", c.branch ?? c.space.branch], ["Folder", folder], ["Said", c.preview]];
   return openOverlay({ mod: "chat-card", kind: "window", width: 300, at, props: {
     name, color: c.color, title: c.title, status: c.agent ? c.status : null,
     program: { icon: c.program?.icon, tint: c.program?.tint }, facts: facts.filter(([, value]) => value),
@@ -58,7 +58,8 @@ export function chatMenu(c) {
     ...(c.snoozed ? [snooze("Wake", 0)] : c.attention ? [snooze("Snooze for an hour", Date.now() + HOUR), snooze("Snooze until tomorrow", tomorrow())] : []),
     !c.parked && { label: c.archived ? "Unarchive" : "Archive", icon: "archive", steps: archive },
     // An agent with a history can go on in another harness whose sessions we read, under its name and in its chat.
-    ...(c.sessions.length ? (shared("new-menu.agents")?.[""] ?? []).filter((a) => a.installed && a.key !== c.program?.key && HARNESSES.includes(a.key)) : [])
+    // Not one on another machine: the record of its work would have to be put there.
+    ...(c.sessions.length && !c.space.machine ? (shared("new-menu.agents")?.[""] ?? []).filter((a) => a.installed && a.key !== c.program?.key && HARNESSES.includes(a.key)) : [])
       .map((a, i) => ({ label: `Continue in ${a.name}`, icon: "git-compare", divider: !i, steps: [["set", MOVES, c.id, { key: a.key, name: a.name, run: a.run, at: Date.now() }]] })),
     c.stopped && { label: "Forget the stopped agent", icon: "terminal", steps: [["set", AGENTS, c.id, null]] },
     c.branch && { label: "Remove its worktree…", icon: "git-branch", steps: [["open", worktree(c.space, "remove")]] },

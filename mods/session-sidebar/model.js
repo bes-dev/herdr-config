@@ -55,8 +55,9 @@ export function projects(feed, repos, now) {
         const record = records[tab.id], sessions = record?.sessions ?? [];
         const stopped = !agent && sessions.length ? { ...record, resume: sessions[sessions.length - 1].resume } : null;
         return {
-          id: tab.id, name: record?.name, color: record?.color, sessions, space, home: space, agent, terminal, parked, shelved: archived.has(tab.id), current, at, stopped, resume: fed?.resume, log: fed?.log, lost: Boolean(agent && fed?.lost), status: tab.status,
+          id: tab.id, name: record?.name, color: record?.color, sessions, space, home: space, agent, terminal, parked, shelved: archived.has(tab.id), current, at, stopped, resume: fed?.resume, log: fed?.log, on: fed?.on, source: fed?.source, lost: Boolean(agent && fed?.lost), status: tab.status,
           program: stopped?.program ?? lead?.program,
+          machine: space.machine ?? null, // the other machine it runs on
           folder: space.machine ? null : ps.find((p) => p.terminal === terminal)?.cwd ?? space.folder, // where its agent works: its paths are from there; files are read on this machine only
           doing: agent && tab.status === "working" ? reports.get(agent.address) : null, // what it says it is at
           member: Boolean(agent || stopped), // an agent, running or to be woken: of its project's chat

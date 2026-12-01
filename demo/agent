@@ -7,7 +7,9 @@
 #
 # <app>: claude-code, codex or elmee. <status>: idle, working or blocked, with anything
 # else a report takes after it (":msg=..."). <screen>: a file to print. <later>: the
-# status it reports a few seconds on (working, then idle: it finished unseen).
+# status it reports a few seconds on (working, then idle: it finished unseen); or
+# "talk": it answers what is typed to it, as Claude Code's log would have it (the line
+# typed, two seconds at work, an answer), to try a conversation from end to end.
 app=$1 status=$2 title=$3 log=$4 screen=$5 later=$6
 report() { printf '\033]7501;state=%s:app=%s\007' "${1%%:*}" "$app${1#"${1%%:*}"}"; }
 printf '\033]2;%s\007' "$title"
@@ -19,7 +21,21 @@ if [ "$app" = claude-code ]; then
 fi
 exec 3<"$log"
 report "$status"
-if [ -n "$later" ]; then
+# Once more: a terminal on another machine may be watched from here only a moment after it starts.
+sleep 2
+report "$status"
+said() { printf '{"type":"%s","timestamp":"%s","message":{"role":"%s","content":%s}}\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$1" "$2" >>"$log"; }
+if [ "$later" = talk ]; then
+  n=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    said user "\"$(printf %s "$line" | sed 's/[\\"]/\\&/g')\""
+    report working
+    sleep 2
+    said assistant "[{\"type\":\"text\",\"text\":\"Answer $n: I read your message, $(printf %s "$line" | wc -c | tr -d ' ') characters of it.\"}]"
+    report idle
+  done
+elif [ -n "$later" ]; then
   sleep 4
   report "$later"
 fi

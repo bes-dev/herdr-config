@@ -222,7 +222,10 @@ fills it with made-up projects whose agents are stand-ins (`demo/agent`), saves
 `docs/chats.png`, `docs/group.png`, `docs/project.png`, `docs/file.png` and
 `docs/talk.png` and removes everything again. Nothing of yours
 is shown or touched; a second Herdr window opens while it runs. `demo/shoot --keep`
-leaves the demo running, to try a change on data that isn't yours.
+leaves the demo running, to try a change on data that isn't yours. `demo/remote` adds
+an agent on another machine to it: a Docker container with an sshd, reached over ssh
+with a key made for it (`demo/remote slow 300`, `cut`, `back`, `off` slow the link,
+freeze the machine, bring it back and remove it).
 
 ## What is here
 
@@ -240,6 +243,7 @@ leaves the demo running, to try a change on data that isn't yours.
 | `tools/relay/` | reads the agents' session logs, condenses them for a handoff, looks files up (Rust) |
 | `tools/pdf-pages.js` | a PDF's pages as pictures, with what macOS has |
 | `tools/run` | builds a tool on first use and runs it |
+| `tools/mirror` | keeps a copy of a file on another machine up to date |
 | `tests/` | the mods' plain logic, run under node |
 | `RECIPE.md`, `preview.png` | the brief and the picture for Herdr's catalog of layouts |
 | `demo/` | takes the screenshots in `docs/` with made-up projects and stand-in agents |
@@ -307,20 +311,32 @@ a message to it, its questions with their answers as buttons.
 Any other agent Herdr knows runs as a chat, but only Claude Code, Codex and elmee have
 their sessions read: for the rest the same four things are missing.
 
-**Agents on other machines are half supported, and were never run.** Herdr itself
-works with them, so a chat, its status, sending a message, a waiting agent's question
-and its terminal should work as for a local agent. Everything read from a file does
-not, because the files are on that machine and are read here:
+**Agents on other machines work, without their files.** An agent on a machine added
+to Herdr is a chat like any other, marked with that machine's name in the sidebar, in
+the bar over its chat and beside its name in a conversation. Its session is looked up
+on its own machine and its log is copied here as it grows (`tools/mirror`: what was
+added, in one round to that machine), so its messages, the last one in the sidebar,
+the search in what was said and Resume work as for a local agent. What doesn't:
 
-- such an agent shows no messages in a group or in a conversation, though it is a
-  member and can be written to;
-- it has no Resume and can't be continued in another harness;
-- its messages have no file cards, and its files can't be opened in the viewer.
+- the files of its messages get no cards, and none can be opened in the viewer: they
+  are on that machine;
+- it can't be continued in another harness;
+- the first copy of a long session takes its last 4 MB only, so what was said long ago
+  isn't in the conversation;
+- its conversation follows about three seconds behind.
 
-Nothing in the window says so yet: such an agent is simply silent in the feed. One
-case is wrong rather than missing: a Claude Code session is looked up by its process's
-number in this machine's files, so an agent on another machine can be given the log of
-a local process that happens to have the same number.
+This was tried over ssh against a Docker container standing for the machine, with a
+stand-in for the agent that answers what is typed to it (`demo/remote`):
+
+- the session is found on that machine, and the chat gets its Resume command;
+- a message sent from here is typed there, the answer written there arrives here, and
+  the conversation shows both;
+- with 300 ms added to every packet each way the answer still arrives as it is written;
+- with the machine frozen for twelve seconds in the middle of an answer nothing fails,
+  and the copy is whole again a second after it is back.
+
+It was not tried with a real coding agent on the other machine, nor over a real
+network, and Resume there was not run.
 
 **Other limits.**
 

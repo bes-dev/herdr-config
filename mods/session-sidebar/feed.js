@@ -1,9 +1,11 @@
 // When each agent last changed state, the last thing said in its chat and the command
 // that would resume it, looked up only when the agent's state changes. The last word
 // comes from the agent's session log where we can read one (Claude Code, Codex), else
-// from its screen.
+// from its screen. An agent on another machine is looked up there, and its log read
+// from the copy kept here (mirror.js).
 
 import { agents, hc, exec, readTextFile, home, appHome } from "herdr";
+import { copyOf, sync } from "./mirror.js";
 
 const AT_ONCE = 6;
 const HISTORY = "60"; // lines above the screen: a long answer starts there
@@ -26,28 +28,37 @@ function fromScreen(screen, key) {
   return text ? { who: "agent", text } : null;
 }
 
-// A file the process has open whose path matches.
-async function opened(pid, pattern) {
-  const files = (await exec("lsof", ["-p", String(pid), "-Fn"])).stdout.split("\n").map((line) => line.slice(1));
+// A file the process has open whose path matches. `on`: the machine it runs on (none: this one).
+async function opened(pid, pattern, on) {
+  const files = (await exec("lsof", ["-p", String(pid), "-Fn"], { on })).stdout.split("\n").map((line) => line.slice(1));
   return files.find((file) => pattern.test(file));
 }
 
-// The session of the agent running as `pid`: its log, if we can read it, and what
-// to add to the agent's command to open that session again.
+// The home folder on a machine, asked for once.
+const HOMES = new Map();
+async function homeOn(on) {
+  if (!on) return home();
+  if (!HOMES.has(on)) HOMES.set(on, (await exec("sh", ["-c", "echo $HOME"], { on })).stdout.trim());
+  return HOMES.get(on);
+}
+
+// The session of the agent running as `pid` on machine `on` (none: this one): its log
+// there, if we can read it, and what to add to the agent's command to open that
+// session again.
 const SESSION = {
-  async claude(pid) {
-    const session = JSON.parse(await readTextFile(`${home()}/.claude/sessions/${pid}.json`));
+  async claude(pid, on) {
+    const root = await homeOn(on), session = JSON.parse(await readTextFile(`${root}/.claude/sessions/${pid}.json`, { on }));
     return {
-      log: `${home()}/.claude/projects/${session.cwd.replace(/[^A-Za-z0-9]/g, "-")}/${session.sessionId}.jsonl`,
+      log: `${root}/.claude/projects/${session.cwd.replace(/[^A-Za-z0-9]/g, "-")}/${session.sessionId}.jsonl`,
       resume: ["--resume", session.sessionId],
     };
   },
-  async codex(pid) {
-    const log = await opened(pid, /\/rollout-[^/]*\.jsonl$/);
+  async codex(pid, on) {
+    const log = await opened(pid, /\/rollout-[^/]*\.jsonl$/, on);
     return log && { log, resume: ["resume", /([0-9a-f-]{36})\.jsonl$/.exec(log)[1]] };
   },
-  async elmee(pid) {
-    const file = await opened(pid, /\/\.elmee\/sessions\/.*\.jsonl$/);
+  async elmee(pid, on) {
+    const file = await opened(pid, /\/\.elmee\/sessions\/.*\.jsonl$/, on);
     return file && { log: file, resume: ["--session", file] };
   },
 };
@@ -74,11 +85,18 @@ async function fromLog(file) {
 async function look(agent) {
   const got = JSON.parse((await hc(["get", agent.address, "--json"])).stdout);
   const key = agent.program.key, running = got.foreground;
-  const session = running && await SESSION[key]?.(running.pid).catch(() => null);
+  // An address on another machine names it: "vps/t7".
+  const on = agent.address.includes("/") ? agent.address.split("/")[0] : null;
+  const session = running && await SESSION[key]?.(running.pid, on).catch(() => null);
+  // A log on another machine is read from its copy here, brought up to date first.
+  if (on && session) {
+    Object.assign(session, { on, source: session.log, log: copyOf(on, session.log) });
+    await sync(on, session.source).catch(() => {});
+  }
   const said = (session?.log && await fromLog(session.log).catch(() => null))
     ?? fromScreen((await hc(["read", agent.address, "--lines", HISTORY])).stdout, key);
   // `lost`: an agent whose session we should find and can't (its files changed with an update).
-  return { at: got.status_ms, ...said, log: session?.log, lost: Boolean(SESSION[key]) && !session, ...(session && { resume: resumeCommand(running.argv, session.resume) }) };
+  return { at: got.status_ms, ...said, log: session?.log, on: session?.on, source: session?.source, lost: Boolean(SESSION[key]) && !session, ...(session && { resume: resumeCommand(running.argv, session.resume) }) };
 }
 
 export class Feed {

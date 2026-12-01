@@ -56,7 +56,7 @@ export default class ChatHeader extends View {
         .child(chat?.title ?? ""))
       .when(Boolean(agent), (el) => el.child(div().flex_none().text_size(12).font_semibold().text_color(color).child(agent.name)))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted)
-        .child([chat?.project !== agent?.name && chat?.project, !chat?.group && lead?.branch].filter(Boolean).join(" · ")))
+        .child([chat?.project !== agent?.name && chat?.project, !chat?.group && lead?.branch, chat?.machine && `on ${chat.machine}`].filter(Boolean).join(" · ")))
       // An agent's chat is read as a conversation or worked in as its terminal.
       .when(Boolean(chat?.agent) && !chat.group, (el) => el.child(h_flex().flex_none().p(2).gap(2).rounded(7).bg(t.hover).text_size(12).on_mouse_down("left", stop)
         .children([["Chat", true], ["Terminal", false]].map(([label, talk]) => div().id(`talk-${label}`).px(8).h(22).flex().items_center().rounded(5).cursor_pointer()

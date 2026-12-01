@@ -197,7 +197,7 @@ export default class ChatGroup extends View {
     return list.map((m) => {
       const agent = live.find((a) => a.address === m.terminal);
       if (agent || now - this.waking.get(m.id) > WAKING) this.waking.delete(m.id);
-      return { ...m, badge, tag: [apart && m.project !== m.name && m.project, m.title].filter(Boolean).join(" · "), status: agent?.status ?? null, seq: agent?.seq, doing: all.find((x) => x.address === m.terminal)?.report?.msg,
+      return { ...m, badge, tag: [m.machine && `on ${m.machine}`, apart && m.project !== m.name && m.project, m.title].filter(Boolean).join(" · "), status: agent?.status ?? null, seq: agent?.seq, doing: all.find((x) => x.address === m.terminal)?.report?.msg,
         asleep: !agent && Boolean(m.resume), waking: this.waking.has(m.id) };
     });
   }

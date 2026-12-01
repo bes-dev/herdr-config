@@ -90,13 +90,13 @@ export function settle(chats, current) {
   const members = solo ? [solo] : (groups[shown]?.chats ?? []).map((id) => live.get(id));
   // A member goes by its agent's name and color (a chat that is no agent's: by its
   // program's name, in a color by its place); `handle` is how it is tagged: the name in
-  // one lowercase word. `title`: its chat's, what it works on. `folder`: where it works (none on another machine). `sessions`: the logs it
+  // one lowercase word. `title`: its chat's, what it works on. `folder`: where it works (none on another machine: `machine` names that one). `sessions`: the logs it
   // has lived in; `resume`: what wakes it, when it is stopped.
   const view = members.length ? {
     id: solo ? `chat ${solo.id}` : shown, solo: Boolean(solo),
     members: members.map((c) => [c, c.name ?? c.program?.name ?? "Terminal"]).map(([c, name], i) => ({ id: c.id, terminal: c.terminal,
       sessions: c.sessions.map(({ log, harness }) => ({ log, harness })), resume: c.stopped?.resume ?? null,
-      name, handle: name.replace(/\s+/g, "").toLowerCase(), color: c.color ?? COLORS[i % COLORS.length], title: c.title, project: c.home.name, folder: c.folder, quiet: c.quiet, muted: groups[shown]?.muted?.[c.id] ?? null,
+      name, handle: name.replace(/\s+/g, "").toLowerCase(), color: c.color ?? COLORS[i % COLORS.length], title: c.title, project: c.home.name, folder: c.folder, machine: c.machine, quiet: c.quiet, muted: groups[shown]?.muted?.[c.id] ?? null,
       program: { key: c.program?.key, icon: c.program?.icon, tint: c.program?.tint } })),
   } : null;
   if (JSON.stringify(view) !== JSON.stringify(shared(VIEW) ?? null)) setShared(VIEW, view);

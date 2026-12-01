@@ -1,0 +1,17 @@
+#!/bin/sh
+# Brings the copy of a file on another machine up to date: tools/mirror <machine> <file there> <copy here>
+#
+# A session log only grows, so the copy takes what was added since the last time: one
+# round to that machine, through herdr-core (`hc exec --on`). The first time it takes
+# the file's end only (a long session's start isn't needed to follow it), and notes in
+# <copy>.from where in the file the copy begins.
+on=$1 src=$2 dst=$3
+keep=4000000 # bytes of the file's end taken the first time
+if [ ! -f "$dst.from" ]; then
+  mkdir -p "$(dirname "$dst")"
+  size=$(hc exec --on "$on" sh -c 'wc -c <"$0"' "$src") || exit 1
+  size=$(echo "$size" | tr -d ' ')
+  echo $(( size > keep ? size - keep : 0 )) >"$dst.from" && : >"$dst"
+fi
+have=$(wc -c <"$dst" | tr -d ' ')
+hc exec --on "$on" tail -c "+$(( $(cat "$dst.from") + have + 1 ))" "$src" >>"$dst"

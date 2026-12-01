@@ -56,7 +56,8 @@ export function remember(chats) {
     const uses = (color) => chats.reduce((n, x) => n + ((next[x.id] ?? known[x.id])?.color === color ? (x.home.id === c.home.id ? chats.length + 1 : 1) : 0), 0);
     const color = was?.color ?? COLORS.reduce((best, x) => (uses(x) < uses(best) ? x : best));
     const sessions = was?.sessions ?? [], last = sessions[sessions.length - 1];
-    const now = c.agent && c.log && c.resume && { key: c.program.key, harness: c.program.name, log: c.log, resume: c.resume };
+    // `on`, `source`: of an agent on another machine, that machine and its log there; `log` is the copy here.
+    const now = c.agent && c.log && c.resume && { key: c.program.key, harness: c.program.name, log: c.log, resume: c.resume, on: c.on, source: c.source };
     next[c.id] = { ...(c.agent ? { title: c.title, program: c.program } : was), name, color,
       sessions: !now ? sessions : last?.log === now.log ? [...sessions.slice(0, -1), now] : [...sessions, now] };
   }

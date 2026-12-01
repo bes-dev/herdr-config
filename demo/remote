@@ -1,0 +1,45 @@
+#!/bin/sh
+# An agent on another machine, for trying what the mods do with one. A Docker container
+# stands for the machine and is reached the way a real one is: over ssh, to an sshd in
+# it, with a key made for this (nothing of ~/.ssh is read or written). demo/agent stands
+# for the agent and answers what is typed to it. Run it against a demo left running:
+#
+#   demo/shoot --keep && demo/remote
+#
+# It adds the machine "box" to the demo's herdr-core and starts a project there whose
+# agent holds a Claude Code session log.
+#
+#   demo/remote slow 200     every packet to and from the machine takes 200 ms more
+#   demo/remote cut          the machine is gone (its container is paused)
+#   demo/remote back         and there again
+#   demo/remote off          remove the container
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+# The person's own home, also when called from the demo's environment, which has another.
+export DOCKER_HOST=${DOCKER_HOST:-unix://$(eval echo "~$(id -un)")/.docker/run/docker.sock}
+docker=$(command -v docker) port=2222 key=/tmp/herdr-demo/box-key
+case $1 in
+  slow) exec "$docker" exec herdr-box tc qdisc replace dev eth0 root netem delay "${2:-200}ms" ;;
+  cut) exec "$docker" pause herdr-box ;;
+  back) exec "$docker" unpause herdr-box ;;
+  off) exec "$docker" rm -f herdr-box ;;
+esac
+export HC_SESSION=herdr-demo HERDR_APP_HOME=/tmp/herdr-demo/app HOME=/tmp/herdr-demo/home
+log=/root/.claude/projects/-root-work-atlas-ops/11111111-2222-3333-4444-555555555555.jsonl
+
+rm -f "$key" "$key.pub"
+ssh-keygen -q -t ed25519 -N "" -f "$key"
+"$docker" rm -f herdr-box >/dev/null 2>&1 || true
+"$docker" run -d --name herdr-box --hostname box --cap-add NET_ADMIN -p "127.0.0.1:$port:22" debian:stable-slim sleep infinity >/dev/null
+"$docker" exec herdr-box sh -c 'apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq openssh-server procps lsof git iproute2 >/dev/null 2>&1 && mkdir -p /run/sshd /root/.ssh /root/work/atlas-ops'
+"$docker" cp "$key.pub" herdr-box:/root/.ssh/authorized_keys
+"$docker" cp "$here/agent" herdr-box:/root/agent
+"$docker" exec herdr-box sh -c "chown root:root /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys && /usr/sbin/sshd && mkdir -p $(dirname $log) && : >$log && printf '\n ● Ready on the other machine.\n\n ❯ \n' >/root/screen"
+ssh="ssh -p $port -i $key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR root@127.0.0.1"
+until $ssh true 2>/dev/null; do sleep 1; done
+hc machine rm box >/dev/null 2>&1 || true
+hc machine add --via "$ssh" --name box --install >/dev/null
+until hc exec --on box true 2>/dev/null; do sleep 1; done # connected
+# The window learns of the machine a moment after herdr-core does.
+until herdr-app do space.new "{\"machine\":\"box\",\"folder\":\"/root/work/atlas-ops\",\"argv\":[\"/root/agent\",\"claude-code\",\"idle\",\"Staging deploy\",\"$log\",\"/root/screen\",\"talk\"]}" >/dev/null 2>&1; do sleep 1; done
+echo "the agent on box is in the demo's sidebar; it answers what is written to it"

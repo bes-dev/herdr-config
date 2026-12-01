@@ -5,7 +5,7 @@
 import { shared, setShared } from "herdr";
 
 const GROUPS = "chats.groups"; // id -> { chats, name, names, muted: { chat: since when } }
-const VIEW = "chats.groupview"; // { id, solo (one agent's own chat, not a group), members: [{ id, terminal, sessions, resume, name, handle, color, title, project, folder, muted, program }] }
+const VIEW = "chats.groupview"; // { id, solo (one agent's own chat, not a group), members: [{ id, terminal, sessions, resume, name, handle, color, title, project, folder, machine, muted, program }] }
 const OUTBOX = "chats.outbox"; // what waits for an agent to come up: the session-sidebar mod types it then
 const UNREAD = "chats.groupunread"; // chat -> how many messages
 
