@@ -53,7 +53,8 @@ export class Transcript {
   add(said, now) {
     const text = said.cut ? `${said.text}\n\n… the rest is in its chat` : said.text;
     const mine = said.who === "agent";
-    this.messages.push({ n: this.count++, who: said.who, text, at: said.at ?? now, steps: mine ? said.steps + this.steps : 0,
+    // `stamped`: the log gives its time, the same at every read.
+    this.messages.push({ n: this.count++, who: said.who, text, at: said.at ?? now, stamped: said.at != null, steps: mine ? said.steps + this.steps : 0,
       files: mine ? [...new Set([...this.files, ...said.files])] : [], seen: mine ? [...new Set([...this.seen, ...said.seen])] : [],
       delta: [...this.delta, ...said.delta].reduce((all, [path, put, taken]) => ({ ...all, [path]: [(all[path]?.[0] ?? 0) + put, (all[path]?.[1] ?? 0) + taken] }), {}) });
     if (this.messages.length > KEEP) this.messages.shift();

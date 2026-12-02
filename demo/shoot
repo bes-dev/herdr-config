@@ -87,7 +87,7 @@ CHATS = {
         (171, "agent", "Found it: the legend is positioned against the viewport, the search box against the map container, so under 380 px they meet. I moved the legend into the container and gave it a collapsed state below that width.\n\nThe layout tests pass, and I added one for 360 px.", 14),
         (64, "you", ASKED, 0),
         (62, "agent", "Two things:\n\n- **Legend under 380 px.** Fixed on `release/2.4`, waiting for review.\n- **Offline banner.** It never clears after a reconnect. The fix is ready, but it needs the API to send `Retry-After` so the client knows when to ask again.\n\nNothing else is open on the web side.", 3),
-        (9, "you", f"`Retry-After` is in. Rebase on main and run the layout tests once more.\n\nAttached:\n- `{HOME}/work/atlas-api/docs/migration.md`\n- `{HOME}/work/atlas-web/tests`", 0),
+        (9, "you", f"> Offline banner. It never clears after a reconnect.\n\n`Retry-After` is in. Rebase on main and run the layout tests once more.\n\nAttached:\n- `{HOME}/work/atlas-api/docs/migration.md`\n- `{HOME}/work/atlas-web/tests`", 0),
         (8, "agent", "Rebased on main, no conflicts. Running the layout tests now.", 2, ["tests/layout.spec.ts"]),
     ]),
     "flaky": ("atlas-web", "claude-code", "working|idle", "Flaky test in the tile loader", [

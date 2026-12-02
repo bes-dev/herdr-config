@@ -5,6 +5,7 @@ const TAG = /(?:^|[^\w@])@([^\s@,.:;!?()]+)/g; // not the @ inside a word (an ad
 const LEADING = /^@([^\s@,.:;!?()]+)[,:]?\s*/;
 const TYPING = /(?:^|[^\w@])@([^\s@]*)\n?$/; // a tag being typed, up to the cursor
 const EVERYONE = "all";
+const OTHER = " (another agent): "; // after the name of the one quoted, when that isn't the recipient
 const QUOTE = 2000; // characters of a quoted message an agent is sent
 
 // The members `text` tags, or null when it tags none of them.
@@ -33,7 +34,9 @@ export function completions(members, before) {
 export const completed = (before, handle) => before.replace(/@[^\s@]*\n?$/, `@${handle} `);
 
 // A message as quote lines, to send in front of the reply to it.
-export const quoting = (name, text) => `${`${name}: ${text.slice(0, QUOTE)}`.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
+// An agent's own words are quoted as they are: it knows them, and not the name it goes
+// by here. Another's are said to be another agent's, by that name (`from`).
+export const quoting = (text, from) => `${`${from ? `${from}${OTHER}` : ""}${text.slice(0, QUOTE)}`.split("\n").map((line) => `> ${line}`).join("\n")}\n\n`;
 
 // A sent message's leading quote ("name: text") and the rest of it.
 export function unquoted(text) {
@@ -43,10 +46,18 @@ export function unquoted(text) {
   return { quote: lines.slice(0, end).map((line) => line.replace(/^> ?/, "")).join("\n"), body: lines.slice(end).join("\n").trim() };
 }
 
-// Whose message `quote` repeats, and that message.
-export function quoted(members, quote) {
-  const author = members.find((m) => quote.startsWith(`${m.name}: `));
-  return { author, text: author ? quote.slice(author.name.length + 2) : quote };
+// Whose message `quote` repeats, and that message: another agent's by its name; with no
+// name the recipient's own (`own`); `name` instead of `author` for one that isn't among `members`. "name: " is how the view itself notes a quote, and
+// how messages sent before had it.
+export function quoted(members, quote, own) {
+  for (const mark of [OTHER, ": "]) {
+    const author = members.find((m) => quote.startsWith(`${m.name}${mark}`));
+    if (author) return { author, text: quote.slice(author.name.length + mark.length) };
+  }
+  // Of an agent that is no member here (the recipient's own chat, a group it has left): by its name alone.
+  const other = quote.indexOf(OTHER);
+  if (other > 0 && !quote.slice(0, other).includes("\n")) return { author: null, name: quote.slice(0, other), text: quote.slice(other + OTHER.length) };
+  return { author: own, text: quote };
 }
 
 // What is sent of a message with files attached: their paths after its text, one to a

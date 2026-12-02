@@ -14,6 +14,7 @@ import { draft, keep } from "./draft.js";
 import { Files } from "./files.js";
 import { next } from "./events.js";
 import { tagged, untagged, completions, completed, quoting, quoted, attaching, detached } from "./address.js";
+import { Replies } from "./replies.js";
 import { ask, choose, press } from "./question.js";
 import { shown, members, unmute, countUnread, mail } from "./state.js";
 import { iconButton, attaching as attachedNow, finder, previewed, textButton, dayOf, daySeparator, unreadLine, answer, mine, attachments, question, attention, mutedMember, replying, recipient, tagChoice, jump, activity, moved } from "./look.js";
@@ -41,8 +42,8 @@ const mac = () => window()?.platform === "macos";
 const opener = (file) => (mac() ? ["open", [file]] : window()?.platform === "windows" ? ["cmd", ["/c", "start", "", file]] : ["xdg-open", [file]]);
 
 // What the view keeps of one group, across leaving it and coming back.
-const kept = () => ({
-  talk: new Conversation(),
+const kept = (replies) => ({
+  talk: new Conversation(replies),
   following: true, kept: 0, fromEnd: null, // its feed's place (place.js)
   pages: 1, // how many pages of the latest messages are on screen
   known: null, // the agents' messages seen so far, by key; null until the conversation was first read
@@ -67,6 +68,7 @@ export default class ChatGroup extends View {
     }));
     this.changed = this.entered = this.picked = 0; // when the field's text last changed, Enter was last reported, a tag was last taken
     this.groups = new Map(); // group -> what is kept of it
+    this.replies = new Replies(); // what replies answered, where their logs don't say: one memory for every conversation
     this.files = new Files(); // what the messages come with
     this.seek = InputState.new({ placeholder: "Find in the conversation" });
     this.seek.on("change", (_e, cx) => this.sought(cx));
@@ -111,7 +113,7 @@ export default class ChatGroup extends View {
   open(group, cx) {
     this.keep();
     this.group = group;
-    if (!this.groups.has(group)) this.groups.set(group, kept());
+    if (!this.groups.has(group)) this.groups.set(group, kept(this.replies));
     this.g = this.groups.get(group);
     this.place.use(this.g);
     const written = group ? draft(group) : {};
@@ -384,9 +386,11 @@ export default class ChatGroup extends View {
         refuse(m);
         continue;
       }
-      // An agent knows its own last answer; any other message is sent along.
+            // An agent knows what it said last: an answer to that goes without it, and what it
+      // answered is kept here (replies.js). Anything else is sent along, whole: an earlier
+      // message, what was picked out of one, another agent's.
       const own = reply?.member === m.id && talk.lastAnswer(m.id) === reply.text;
-      const text = ((reply && !own ? quoting(reply.name, reply.text) : "") + body).trim();
+      const text = ((reply && !own ? quoting(reply.text, reply.member !== m.id && reply.name) : "") + body).trim();
       const failed = (why) => {
         talk.moved(sent, m.id, "failed");
         notify({ title: `${m.name} didn't get the message`, body: why, level: "error" });
@@ -486,7 +490,7 @@ export default class ChatGroup extends View {
 
   // To the message a reply quotes: the latest one of its author before the reply that has the quote's first line.
   origin(reply, quote, cx) {
-    const said = this.said, line = quote.text.split("\n")[0];
+    const said = this.said, line = quote.text.split("\n").find((part) => part.trim()) ?? "";
     for (let i = said.findIndex((m) => m.key === reply.key) - 1; i >= 0; i--) {
       if (said[i].who === "agent" && said[i].member.id === quote.author?.id && said[i].body.includes(line)) return this.show(said[i].key, said.length - i, cx);
     }
@@ -581,7 +585,7 @@ export default class ChatGroup extends View {
         items.push(unreadLine(g.marker.count, t));
       }
       at.set(m.key, items.length);
-      const quote = m.who === "you" && m.quote && quoted(ms, m.quote);
+      const quote = m.who === "you" && m.quote && quoted(ms, m.quote, m.to[0]);
       // What the person attached is drawn as files, not as the paths that were sent.
       const own = m.who === "you" && detached(m.body);
       items.push(m.who === "you" ? mine({ ...m, body: own.text }, t, first, quote, (_e, cx) => this.origin(m, quote, cx), () => this.visit(m.to[0]),

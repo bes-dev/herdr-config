@@ -18,7 +18,9 @@ const plain = (text) => text.replace(/\s+/g, " ").trim().slice(0, TOLD);
 const byTime = (a, b) => a.at - b.at;
 
 export class Conversation {
-  constructor() {
+  // `replies`: what sent messages answered, kept where their logs don't say (replies.js).
+  constructor(replies) {
+    this.replies = replies;
     this.logs = new Map(); // chat -> { files: Map(log -> { transcript, serial }), seq, until }: until when its log is read regardless
     this.opened = 0; // transcripts opened so far: the next one's serial, part of its messages' keys
     this.pending = []; // { n, body, quote, at, to: Map(chat -> "sending" | "sent" | "failed") }
@@ -116,6 +118,8 @@ export class Conversation {
         if (m.who !== "you" || !sent.to.has(m.member.id) || m.at < sent.at - EARLY || this.claimed.has(m.key) || m.flat !== plain(sent.body)) continue;
         this.claimed.add(m.key);
         sent.to.delete(m.member.id);
+        // Sent without its quote (an answer to the agent's last word): what it answered is kept.
+        if (sent.quote && !m.quote && m.stamped) this.replies.remember(m.member.id, m.at, sent.quote);
       }
     }
     this.pending = this.pending.filter((sent) => sent.to.size).slice(-PENDING);
@@ -133,10 +137,11 @@ export class Conversation {
     this.stamp = stamp;
     const said = members.flatMap((member) => this.of(member).flatMap(({ transcript, serial, harness }, i) => [
       ...(i && transcript.messages.length ? [{ key: `note-${member.id}-${serial}`, who: "note", member, harness, at: transcript.messages[0].at - 1 }] : []),
-      ...transcript.messages.map((m) => ({ key: `${member.id}-${serial}-${m.n}`, who: m.who, member, at: m.at, steps: m.steps, files: m.files, seen: m.seen, delta: m.delta, ...(m.who === "you" ? unquoted(m.text) : { body: m.text }) })),
+      ...transcript.messages.map((m) => ({ key: `${member.id}-${serial}-${m.n}`, who: m.who, member, at: m.at, stamped: m.stamped, steps: m.steps, files: m.files, seen: m.seen, delta: m.delta, ...(m.who === "you" ? unquoted(m.text) : { body: m.text }) })),
     ])).sort(byTime);
     for (const m of said) if (m.who === "you") m.flat = plain(m.body); // what it is told apart by, worked out once
     this.confirm(members, said);
+    for (const m of said) if (m.who === "you" && !m.quote) m.quote = this.replies.of(m.member.id, m.at);
     const out = [];
     for (const { member, ...m } of said) {
       // What the person sent to several agents is one message.

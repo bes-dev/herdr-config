@@ -188,9 +188,10 @@ export const attachments = (files, key, t, all, on) => h_flex().gap(6).flex_wrap
   .when(files.length > FEW, (el) => el.child(act(`files-${key}`, all ? "Show fewer" : `${files.length - FEW} more`, t, on.more).text_size(11.5).text_color(t.accent)));
 
 // What a reply answers, in its author's color: one line of it.
-const replied = ({ author, text: said }, t) => h_flex().min_w(0).gap(6).pl(8).border_l(2).border_color(author ? t[author.color] : t.accent).text_size(12)
+const replied = ({ author, name: other, text: said }, t) => h_flex().min_w(0).gap(6).pl(8).border_l(2).border_color(author ? t[author.color] : t.accent).text_size(12)
   .when(Boolean(author), (el) => el.child(name(author, t)))
-  .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(said.split("\n")[0]));
+  .when(!author && Boolean(other), (el) => el.child(div().flex_none().font_semibold().text_color(t.muted).child(other)))
+  .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(said.split("\n").find((line) => line.trim()) ?? ""));
 
 // What the person said, on the right: who it went to, each in its color, and how far
 // it got. `first`: of a run. `quote`: the message it answers, as quoted() gives it; a
