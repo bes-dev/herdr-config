@@ -48,7 +48,10 @@ agent works on (its chat's title; its project too, when the members come from se
 so three agents of one project in one program are still three you can tell apart.
 Your own messages are on the right. One field writes to any
 member: pick one under the field (Cmd-click for several), press Reply on a message, or tag (`@name`, `@all`).
-A reply to one agent's message tagged for another sends that message along. Enter
+A reply shows what it answers, as a line over it in its author's color; a click on
+that line goes to the message, however far back it is. An answer to the last thing an
+agent said is sent as it is; with an answer to anything earlier the agent is sent what
+you answer, whole. A reply to one agent's message tagged for another sends that message along. Enter
 sends, Shift-Enter starts a new line. A sent message shows at once and is marked `…`
 on its way, `✓` once typed into the agent's terminal, `✓✓` once the agent has it.
 An agent that asks something (a permission, a choice) shows its question as its

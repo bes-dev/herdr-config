@@ -366,9 +366,24 @@ it or it has one chat left.
   are cut from the text; an `@` inside a word, as in an address, is no tag), else the
   author of the message replied to, else the members lit under the field (the ones
   written to last; before any, the member heard from last). A click on one writes to it alone;
-  a Cmd-click adds it to, or takes it from, the ones lit. A reply is sent with the message
-  quoted (`> name: ...`) unless it is that agent's own last answer; a leading quote
-  in a sent message is drawn as the reply's bar.
+  a Cmd-click adds it to, or takes it from, the ones lit. A reply to an agent's
+  last message goes without a quote: the agent knows what it just said, and a quote
+  would only cost it tokens. Any other reply is sent with what it answers quoted whole
+  (2000 characters at the most): an earlier message, what the person picked out of one,
+  another agent's. The agent's own words are quoted bare (`> text`): it knows them, and
+  not the name it goes by here, which would read as somebody else's. Another agent's
+  are quoted as `> name (another agent): text`. Read back, a bare quote is the
+  recipient's own message and a named one that member's (or, of one that is no member
+  of this conversation, shown by the name alone); `name: text` is how the view notes a
+  quote itself and how messages sent before had it. A leading quote in a sent message
+  is drawn as the reply's bar; a click on it goes to the message it is of.
+- A sent message is read back from the log, so a reply sent without its quote would
+  lose its bar once it is there. `chat-group/replies.js` keeps what it answered, by the
+  recipient and the time the log gives the message (localStorage, the latest 2000, one
+  memory for every conversation, so the bar is there in a group, in the project's chat
+  and in the agent's own): put there when the log confirms the message, looked up for every
+  message of the person's that has no quote of its own. A log without times (elmee)
+  gives nothing to keep it by: there the bar is gone after a restart.
 - The sidebar lists the shown group's members under its row (a chevron on the row says
   whether it is open): a click goes to the last thing the member said in the group
   (`chat-group.member-<n>`, a command the view listens for), the pointer resting on it

@@ -29,9 +29,16 @@ test("the tag being typed", () => {
 });
 
 test("a reply's quote", () => {
-  const sent = `${address.quoting("alder", "first line\nsecond")}my answer`;
-  assert.deepEqual(address.unquoted(sent), { quote: "alder: first line\nsecond", body: "my answer" });
-  assert.deepEqual(address.quoted(members, "alder: first line\nsecond"), { author: members[1], text: "first line\nsecond" });
+  // To its author a message is quoted bare; to another agent, as that one's.
+  const own = `${address.quoting("first line\nsecond")}my answer`;
+  assert.equal(own, "> first line\n> second\n\nmy answer");
+  assert.deepEqual(address.unquoted(own), { quote: "first line\nsecond", body: "my answer" });
+  assert.deepEqual(address.quoted(members, "first line\nsecond", members[1]), { author: members[1], text: "first line\nsecond" });
+  const other = `${address.quoting("Done.", "alder")}check this`;
+  assert.equal(other, "> alder (another agent): Done.\n\ncheck this");
+  assert.deepEqual(address.quoted(members, address.unquoted(other).quote, members[0]), { author: members[1], text: "Done." });
+  // As the view notes it, and as it was sent before.
+  assert.deepEqual(address.quoted(members, "alder: first line", members[0]), { author: members[1], text: "first line" });
   assert.deepEqual(address.unquoted("no quote"), { body: "no quote" });
 });
 
@@ -67,6 +74,23 @@ test("what a file is shown as", () => {
 });
 
 test("a message sent on is its quote alone", () => {
-  const sent = address.quoting("alder", "the answer").trim();
-  assert.deepEqual(address.unquoted(sent), { quote: "alder: the answer", body: "" });
+  const sent = address.quoting("the answer", "alder").trim();
+  assert.deepEqual(address.unquoted(sent), { quote: "alder (another agent): the answer", body: "" });
+});
+
+test("what a reply answered, where its log doesn't say", async () => {
+  const kept = new Map();
+  globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+  const { Replies } = await load("chat-group/replies.js");
+  const replies = new Replies();
+  replies.remember("tab1", 1700000000000, "alder: Done.");
+  assert.equal(replies.of("tab1", 1700000000000), "alder: Done.");
+  assert.equal(replies.of("tab1", 1700000000001), undefined);
+  assert.equal(replies.of("tab2", 1700000000000), undefined);
+  // Any other conversation that reads this agent's messages, and the next start, has it too.
+  assert.equal(new Replies().of("tab1", 1700000000000), "alder: Done.");
+});
+
+test("a quote of an agent that is no member here", () => {
+  assert.deepEqual(address.quoted([members[0]], "alder (another agent): Done.", members[0]), { author: null, name: "alder", text: "Done." });
 });
