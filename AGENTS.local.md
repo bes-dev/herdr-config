@@ -190,7 +190,9 @@ A message's files are cards under it in a group; a click opens the viewer.
   viewer), Cmd-click or the arrow at its end runs `open` (`xdg-open`, `start`), and a
   click on what the viewer has nothing to show of does that too. A right-click opens
   `chat-menu` with both, Reveal (macOS) and Copy path; for those the menu mod has two
-  more steps, `["exec", program, args]` and `["copy", text]`.
+  more steps, `["exec", program, args]` and `["copy", text]`. Herdr's calls take plain
+  data only and throw when given anything more: the view's context goes to `copy`
+  alone (a test in `tests/` holds this; in v1.4.0 every command of the menu failed).
 - What counts as a name and which file it is, is `tools/relay/src/attach.rs`, with its
   tests. A name is a word with an extension or a slash, or a known plain name
   (Makefile), outside fenced code; in backticks, quotes or a link's target it may hold
@@ -434,7 +436,10 @@ it or it has one chat left.
   card. A message isn't sent to an agent whose screen holds a menu: typed in, it would
   answer the question; when none of its recipients can take it, it stays in the field.
   A blocked agent with no menu on its screen (waiting for a usage limit to pass, for
-  anything typed) is written to like any other: the chat is never a dead end.
+  anything typed) is written to like any other: the chat is never a dead end. herdr-core
+  refuses to type to a terminal that reports blocked ("typing would answer its
+  dialog"), so the view reads its screen first and, with no menu there, sends with
+  `hc send --force`. Keys (`hc keys`) and Stop (`hc interrupt`) are not refused.
 - Every message has Terminal: to the chat's own tab, out of the group.
 - The feed's place is `place.js`. It keeps its end in view (`following`) until the
   person scrolls away from it (wheel, or the scrollbar: a left release in the feed's

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const load = (file) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../mods/${file}`, import.meta.url), "utf8").replace(/^import .* from "(herdr|gpui-kit|gpui-base|fs\/promises)";$/gm, ""))}`);
+const load = (file) => import(`data:text/javascript,${encodeURIComponent(readFileSync(new URL(`../mods/${file}`, import.meta.url), "utf8").replace(/^import [^;]* from "(herdr|gpui-kit|gpui-base|fs\/promises)";$/gm, ""))}`);
 
 const address = await load("chat-group/address.js"), question = await load("chat-group/question.js"), kinds = await load("chat-file/kinds.js");
 const members = [{ name: "atlas-web", handle: "atlas-web" }, { name: "alder", handle: "alder" }];
@@ -93,4 +93,28 @@ test("what a reply answered, where its log doesn't say", async () => {
 
 test("a quote of an agent that is no member here", () => {
   assert.deepEqual(address.quoted([members[0]], "alder (another agent): Done.", members[0]), { author: null, name: "alder", text: "Done." });
+});
+
+test("a menu's items do what they say", async () => {
+  // Herdr's own calls take plain data only and throw on anything more, as here.
+  const calls = [];
+  const host = (name) => (...args) => {
+    if (args.some((arg) => typeof arg === "function" || (arg && typeof arg === "object" && "write_to_clipboard" in arg))) throw new Error("a host function cannot be passed a callback");
+    calls.push([name, ...args]);
+    return name === "exec" ? Promise.resolve({ code: 0 }) : null;
+  };
+  Object.assign(globalThis, { View: class {}, props: () => ({ overlay: "o1" }), shared: () => [], theme: () => ({}) });
+  for (const name of ["run", "exec", "openOverlay", "closeOverlay", "setShared"]) globalThis[name] = host(name);
+  const { default: ChatMenu } = await load("chat-menu/main.js");
+  const menu = new ChatMenu(), copied = [], cx = { write_to_clipboard: (text) => copied.push(text) };
+  menu.choose({ steps: [["run", "tab.close", { id: "tb1" }]] }, cx);
+  menu.choose({ steps: [["put", "chats.group", null], ["run", "session-sidebar.rename-tb1"]] }, cx);
+  menu.choose({ steps: [["exec", "open", ["-R", "/a.md"]], ["copy", "/a.md"]] }, cx);
+  assert.deepEqual(calls.filter(([name]) => name !== "closeOverlay"), [
+    ["run", "tab.close", { id: "tb1" }],
+    ["setShared", "chats.group", null],
+    ["run", "session-sidebar.rename-tb1"],
+    ["exec", "open", ["-R", "/a.md"]],
+  ]);
+  assert.deepEqual(copied, ["/a.md"]);
 });

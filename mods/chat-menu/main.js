@@ -12,7 +12,6 @@ import { props, run, exec, openOverlay, closeOverlay, theme, shared, setShared }
 const STEP = {
   run,
   exec: (program, args) => exec(program, args).catch(() => {}),
-  copy: (text, cx) => cx.write_to_clipboard(text),
   open: openOverlay,
   put: setShared,
   toggle(key, id) {
@@ -34,7 +33,11 @@ export default class ChatMenu extends View {
 
   choose(item, cx) {
     closeOverlay(props().overlay);
-    for (const [kind, ...args] of item.steps) STEP[kind](...args, cx);
+    // Copying needs the view's context; every other step is a call to Herdr, which takes plain data only.
+    for (const [kind, ...args] of item.steps) {
+      if (kind === "copy") cx.write_to_clipboard(args[0]);
+      else STEP[kind](...args);
+    }
   }
 
   render() {

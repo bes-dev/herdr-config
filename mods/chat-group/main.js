@@ -404,13 +404,16 @@ export default class ChatGroup extends View {
       }
       if (m.asleep && !wake) continue;
       cx.spawn(async (cx) => {
-        // Its screen as it is now: a menu may have come up, or not been read yet.
-        if (m.status === "blocked" && (await ask(m.terminal).catch(() => null))?.options.length) {
+        // Its screen as it is now: a menu may have come up, or not been read yet. A waiting
+        // agent with none (one past its usage limit, say) is typed to all the same: herdr-core
+        // refuses to type to a waiting terminal unless told, which is what --force does.
+        const waiting = m.status === "blocked" && !wake;
+        if (waiting && (await ask(m.terminal).catch(() => null))?.options.length !== 0) {
           talk.moved(sent, m.id, "failed");
           refuse(m);
           return cx.notify();
         }
-        const typed = await hc(["send", m.terminal, ...(wake ? [m.resume] : ["--", text])]).catch((error) => ({ code: 1, stderr: String(error.message ?? error) }));
+        const typed = await hc(["send", ...(waiting ? ["--force"] : []), m.terminal, ...(wake ? [m.resume] : ["--", text])]).catch((error) => ({ code: 1, stderr: String(error.message ?? error) }));
         if (typed.code) failed(typed.stderr.trim());
         else if (!wake) talk.moved(sent, m.id, "sent");
         cx.notify();
