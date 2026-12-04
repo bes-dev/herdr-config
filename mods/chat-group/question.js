@@ -4,8 +4,9 @@
 
 import { hc } from "herdr";
 
-const RULE = /^\s*[─━═]{10,}\s*$/; // a line across the screen: a dialog's edge
+const RULE = /^\s*[─━═▔▁]{10,}\s*$/; // a line across the screen: a dialog's edge
 const CURSOR = /^\s*[❯›>]\s+(?=\S)/; // the mark on the option Enter would take
+const PROMPT = /^\s*[❯›>]\s*$/; // the same mark alone: an empty prompt, waiting to be typed to
 const TEXT = 14; // lines of a dialog's text shown: its end, where the question is
 const TRIES = 6; // looks at the screen for the cursor to arrive
 
@@ -15,7 +16,10 @@ export function parse(screen) {
   while (lines.length && !lines[lines.length - 1]) lines.pop();
   let at = lines.length - 1;
   while (at >= 0 && !CURSOR.test(lines[at])) at--;
-  if (at < 0) return { text: lines.filter(Boolean).slice(-TEXT), options: [], cursor: -1 };
+  // The prompt's own mark is no menu: a message sent earlier, over an empty prompt (an
+  // agent stopped by its usage limit says so and waits there), or one in the prompt's box.
+  const box = at >= 0 && RULE.test(lines[at - 1] ?? "") && RULE.test(lines[at + 1] ?? "");
+  if (at < 0 || box || lines.slice(at + 1).some((line) => PROMPT.test(line))) return { text: lines.filter(Boolean).slice(-TEXT), options: [], cursor: -1 };
   // The menu: the lines around the mark, up to an empty line or an edge. An option
   // starts in the marked one's column; a line further in belongs to the option over it.
   const inside = (i) => i >= 0 && i < lines.length && lines[i] && !RULE.test(lines[i]);

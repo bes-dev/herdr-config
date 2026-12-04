@@ -440,6 +440,15 @@ it or it has one chat left.
   refuses to type to a terminal that reports blocked ("typing would answer its
   dialog"), so the view reads its screen first and, with no menu there, sends with
   `hc send --force`. Keys (`hc keys`) and Stop (`hc interrupt`) are not refused.
+  Claude Code past its limit first shows a menu (Stop and wait / Wait here, then
+  continue automatically / usage credits / upgrade), edged on top with `▔`. Once
+  it is answered the agent reports the state `error`, which mods see as `blocked`,
+  until its next turn; its screen then has the message sent, `❯ <text>`, in the
+  history over an empty prompt. `question.js` must not take that mark for a menu's
+  cursor (it did until v1.4.3, and every message was refused): a mark with an empty
+  prompt below it, or one inside the prompt's box between two rules, is no menu.
+  `cx.notify()` while `render` runs throws and kills the view ("could not be
+  re-rendered"): `read`/`see` run from render too, so they return whether to redraw.
 - Every message has Terminal: to the chat's own tab, out of the group.
 - The feed's place is `place.js`. It keeps its end in view (`following`) until the
   person scrolls away from it (wheel, or the scrollbar: a left release in the feed's
