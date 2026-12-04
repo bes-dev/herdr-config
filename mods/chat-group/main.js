@@ -82,7 +82,7 @@ export default class ChatGroup extends View {
     this.behind = true; // what the logs say now may have been said out of sight
     this.open(null);
     if (checking()) return;
-    cx.timer.every(POLL, (cx) => this.read(cx));
+    cx.timer.every(POLL, (cx) => this.read(cx) && cx.notify());
     // A member reported something (it went to work, took a step, finished, asks): its log
     // has grown, or its screen changed. Listened for only while a conversation is in sight.
     cx.spawn(async (cx) => {
@@ -90,7 +90,7 @@ export default class ChatGroup extends View {
         const changes = shown() && window()?.visible ? await next() : null;
         if (!changes) { await new Promise((resume) => cx.timer.after(POLL, resume)); continue; }
         const mine = new Set(members().map((m) => m.terminal));
-        if (changes.some((change) => mine.has(change.terminal))) this.read(cx);
+        if (changes.some((change) => mine.has(change.terminal)) && this.read(cx)) cx.notify();
       }
     });
     // "member-<n>" (the sidebar, on a click on a member): to the last thing the group's nth member said.
@@ -279,7 +279,7 @@ export default class ChatGroup extends View {
     if (reading) cx.spawn(async (cx) => { const said = await reading; this.caught = visible; if (said || this.behind) cx.notify(); });
     else if (visible && !g.talk.reading) this.caught = true;
     this.look(ms, cx);
-    this.see(ms, cx);
+    return this.see(ms, cx);
   }
 
   // Out of the group: coming back is noticed even to the same one, and what is said meanwhile is new.
@@ -291,10 +291,13 @@ export default class ChatGroup extends View {
   // What is read here, with the feed at its end and the window in front, is read: the
   // unread line stops counting, and a member's finished turn is marked seen the way
   // Herdr marks it when its terminal is looked at (the label `herdr.seen`), so its chat
-  // isn't unread any more. Not a muted member's: that one keeps counting.
+  // isn't unread any more. Not a muted member's: that one keeps counting. True when the
+  // unread line went: the caller redraws, unless it is drawing (a redraw asked for while
+  // drawing is refused).
   see(ms, cx) {
-    if (!this.reading()) return;
-    if (this.g.marker?.count) { this.g.marker.count = 0; cx.notify(); }
+    if (!this.reading()) return false;
+    const unread = Boolean(this.g.marker?.count);
+    if (unread) this.g.marker.count = 0;
     for (const m of ms.filter((m) => m.status === "done" && !m.muted && !this.seeing.has(m.id))) {
       this.seeing.add(m.id);
       cx.spawn(async () => {
@@ -304,6 +307,7 @@ export default class ChatGroup extends View {
         } finally { this.seeing.delete(m.id); }
       });
     }
+    return unread;
   }
 
   // Keeps the questions of the blocked members as their screens show them now.
@@ -454,8 +458,7 @@ export default class ChatGroup extends View {
   moved(cx) {
     this.place.moved(cx, (cx) => {
       if (this.more && this.place.atStart()) return this.earlier(cx);
-      this.see(this.members(), cx);
-      if (this.g.following !== this.followed) cx.notify();
+      if (this.see(this.members(), cx) || this.g.following !== this.followed) cx.notify();
     });
   }
 

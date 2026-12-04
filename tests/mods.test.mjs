@@ -60,6 +60,17 @@ test("a question read off a screen", () => {
   const waiting = question.parse("  ⎿  You've hit your 5-hour limit · resets 3:20pm\n\n⏺ Usage limit reached · set to continue automatically at 3:20pm\n");
   assert.deepEqual(waiting.options, []);
   assert.equal(waiting.cursor, -1);
+  // Claude Code past its limit, as its screen is: the message sent is in the history over an empty prompt.
+  const rule = "─".repeat(40), stopped = question.parse(["❯ Go on with the migration.", "  ⎿  You've hit your Fable limit · resets Dec 6 at 2am (Europe/Budapest)",
+    "     /upgrade or /usage-credits to finish what you’re working on.", rule, "❯ ", rule, "  ⏵⏵ auto mode on (shift+tab to cycle)"].join("\n"));
+  assert.deepEqual(stopped.options, []);
+  // Its prompt's box with a suggestion in it.
+  assert.deepEqual(question.parse(["⏺ Done.", "", rule, '❯ Try "refactor <filepath>"', rule, "  ? for shortcuts"].join("\n")).options, []);
+  // Its limit menu: edged with ▔, and a menu.
+  const limit = question.parse(["❯ Go on with the migration.", "  ⎿  You've hit your Fable limit · resets Dec 6 at 2am (Europe/Budapest)", "▔".repeat(40),
+    "  What do you want to do?", "  ❯ 1. Stop and wait for limit to reset", "    2. Wait here, then continue automatically at Dec 6 at 2am", "", "  Enter to confirm · Esc to cancel"].join("\n"));
+  assert.deepEqual(limit.text, ["  What do you want to do?"]);
+  assert.deepEqual(limit.options.map((option) => option.label), ["1. Stop and wait for limit to reset", "2. Wait here, then continue automatically at Dec 6 at 2am"]);
 });
 
 test("what a file is shown as", () => {
